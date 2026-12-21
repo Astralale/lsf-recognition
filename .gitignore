@@ -16,6 +16,7 @@ data/raw/*
 data/processed/*
 !data/processed/.gitkeep
 data/synthetic/
+data/synthetic_continuous/
 models/*
 !models/.gitkeep
 

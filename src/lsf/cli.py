@@ -138,6 +138,88 @@ def cmd_synthetic(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_synthetic_continuous(args: argparse.Namespace) -> int:
+    from .synthetic import SYNTHETIC_SIGNS, generate_synthetic_continuous_dataset
+
+    signs = tuple(args.signs.split(",")) if args.signs else SYNTHETIC_SIGNS
+    rows = generate_synthetic_continuous_dataset(
+        args.output,
+        signs=signs,
+        n_phrases=args.phrases,
+        min_signs=args.min_signs,
+        max_signs=args.max_signs,
+        seed=args.seed,
+    )
+    print(f"{len(rows)} phrases synthétiques écrites dans {args.output}")
+    return 0
+
+
+def cmd_train_ctc(args: argparse.Namespace) -> int:
+    from .ctc_train import CtcTrainConfig, train_ctc
+    from .export import export_ctc_onnx
+
+    config = CtcTrainConfig(
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        lr=args.lr,
+        weight_decay=args.weight_decay,
+        max_frames=args.max_frames,
+        d_model=args.d_model,
+        n_heads=args.n_heads,
+        n_layers=args.n_layers,
+        dim_feedforward=args.dim_feedforward,
+        dropout=args.dropout,
+        val_fraction=args.val_fraction,
+        seed=args.seed,
+        noise_std=args.noise_std,
+        use_face=args.use_face,
+        eval_every=args.eval_every,
+    )
+
+    result = train_ctc(args.input, config, args.output)
+    print(f"\nCheckpoint       : {result['checkpoint']}")
+    print(f"Classes ({len(result['classes'])})    : {', '.join(result['classes'])}")
+    print(f"Phrases train/val: {result['n_train']}/{result['n_val']}")
+    if result["val_phrase_acc"] is not None:
+        print(f"Val phrase acc   : {result['val_phrase_acc']:.3f}")
+        print(f"Val gloss error  : {result['val_gloss_error_rate']:.3f}")
+        for example in result["val_examples"][:3]:
+            print(f"  cible {' '.join(example['target']):<28} -> predit {' '.join(example['pred'])}")
+
+    summary_path = Path(args.output).with_suffix(".metrics.json")
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
+    summary_path.write_text(
+        json.dumps(
+            {k: v for k, v in result.items() if k != "history"},
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    if args.onnx:
+        export_ctc_onnx(args.output, args.onnx, args.labels)
+        print(f"ONNX exporté     : {args.onnx}")
+    return 0
+
+
+def cmd_export_ctc(args: argparse.Namespace) -> int:
+    from .export import export_ctc_onnx
+
+    onnx_path = export_ctc_onnx(args.checkpoint, args.onnx, args.labels)
+    print(f"ONNX CTC exporté : {onnx_path}")
+    return 0
+
+
+def cmd_predict_ctc(args: argparse.Namespace) -> int:
+    from .predict import predict_ctc_npz
+
+    glosses, phrase = predict_ctc_npz(args.checkpoint, args.input)
+    print(f"Glosses : {' '.join(glosses)}")
+    print(f"Français: {phrase}")
+    return 0
+
+
 def cmd_train(args: argparse.Namespace) -> int:
     from .export import export_onnx
     from .train import TrainConfig, train_model
@@ -242,6 +324,63 @@ def build_parser() -> argparse.ArgumentParser:
     p_syn.add_argument("--samples", type=int, default=12, help="Échantillons par signe.")
     p_syn.add_argument("--seed", type=int, default=0)
     p_syn.set_defaults(func=cmd_synthetic)
+
+    # --- synthetic-continuous ---
+    p_syc = sub.add_parser(
+        "synthetic-continuous",
+        help="Génère un dataset synthétique continu (phrases de signes) pour valider CTC.",
+    )
+    p_syc.add_argument("--output", default="data/synthetic_continuous", help="Dossier de sortie.")
+    p_syc.add_argument("--signs", default=None, help="Glosses séparées par des virgules.")
+    p_syc.add_argument("--phrases", type=int, default=200, help="Nombre de phrases.")
+    p_syc.add_argument("--min-signs", type=int, default=2, help="Signes minimum par phrase.")
+    p_syc.add_argument("--max-signs", type=int, default=4, help="Signes maximum par phrase.")
+    p_syc.add_argument("--seed", type=int, default=0)
+    p_syc.set_defaults(func=cmd_synthetic_continuous)
+
+    # --- train-ctc ---
+    p_ctc = sub.add_parser(
+        "train-ctc", help="Entraîne le modèle continu (Transformer + CTC) sur des phrases."
+    )
+    p_ctc.add_argument(
+        "--input", default="data/synthetic_continuous", help="Dossier continu (manifest avec 'glosses')."
+    )
+    p_ctc.add_argument(
+        "--output", default="models/ctc_classifier.pt", help="Chemin du checkpoint PyTorch."
+    )
+    p_ctc.add_argument("--onnx", default=None, help="Exporter aussi en ONNX vers ce chemin.")
+    p_ctc.add_argument("--labels", default=None, help="Chemin du ctc_labels.json (défaut : à côté de l'ONNX).")
+    p_ctc.add_argument("--use-face", action="store_true")
+    p_ctc.add_argument("--epochs", type=int, default=150)
+    p_ctc.add_argument("--batch-size", type=int, default=16)
+    p_ctc.add_argument("--lr", type=float, default=2e-3)
+    p_ctc.add_argument("--weight-decay", type=float, default=1e-4)
+    p_ctc.add_argument("--max-frames", type=int, default=320)
+    p_ctc.add_argument("--d-model", type=int, default=128)
+    p_ctc.add_argument("--n-heads", type=int, default=4)
+    p_ctc.add_argument("--n-layers", type=int, default=2)
+    p_ctc.add_argument("--dim-feedforward", type=int, default=256)
+    p_ctc.add_argument("--dropout", type=float, default=0.1)
+    p_ctc.add_argument("--val-fraction", type=float, default=0.2)
+    p_ctc.add_argument("--seed", type=int, default=42)
+    p_ctc.add_argument("--noise-std", type=float, default=0.0)
+    p_ctc.add_argument("--eval-every", type=int, default=5, help="Évaluer la validation tous les N epochs.")
+    p_ctc.set_defaults(func=cmd_train_ctc)
+
+    # --- export-ctc ---
+    p_exc = sub.add_parser("export-ctc", help="Exporte un checkpoint CTC PyTorch en ONNX.")
+    p_exc.add_argument("--checkpoint", default="models/ctc_classifier.pt")
+    p_exc.add_argument("--onnx", default="models/ctc_classifier.onnx")
+    p_exc.add_argument("--labels", default=None)
+    p_exc.set_defaults(func=cmd_export_ctc)
+
+    # --- predict-ctc ---
+    p_pc = sub.add_parser(
+        "predict-ctc", help="Décode une séquence .npz complète avec un modèle CTC."
+    )
+    p_pc.add_argument("--checkpoint", default="models/ctc_classifier.pt")
+    p_pc.add_argument("--input", required=True, help="Fichier .npz de landmarks.")
+    p_pc.set_defaults(func=cmd_predict_ctc)
 
     # --- train ---
     p_tr = sub.add_parser("train", help="Entraîne le classifieur de signes isolés.")
