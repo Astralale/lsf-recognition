@@ -9,7 +9,8 @@ Reconnaissance de la **Langue des Signes Française (LSF)** en temps réel : cam
 
 - [x] **Phase 0** — socle : dépôt, environnement Python, vocabulaire v1, extraction des landmarks MediaPipe, normalisation, manifest, tests.
 - [x] **Phase 1** — reconnaissance de signes isolés : features, dataset, Transformer + classifieur, entraînement, export ONNX, prédiction locale, démo web React + MediaPipe + ONNX Runtime Web.
-- [x] **Phase 2** — reconnaissance continue : phrases synthétiques, Transformer + **CTC**, décodage glouton, export ONNX à temps dynamique, mode « Phrases continues » dans la démo web (fenêtre glissante + transcription stable).
+- [x] **Phase 2** — reconnaissance continue : phrases synthétiques, Transformer + **CTC**, décodage glouton, export ONNX à temps dynamique, mode « Phrases continues » dans la démo web (buffer croissant + transcription stable après 3 confirmations).
+- [x] **Collecte de données** — onglet « Collecte » dans la démo web (enregistrement de signes / phrases, capture des landmarks, export JSON) + commande `lsf import` (JSON → datasets isolé et continu prêts à entraîner).
 - [ ] **Phase 3** — robustesse et polish (vraies données LSF, multi-signeurs, visage, quantization).
 
 > ⚠️ **Phases 1 et 2 validées sur données synthétiques** (5 faux signes et phrases de 2–4 signes) :
@@ -184,6 +185,45 @@ si son modèle est absent). Elle charge MediaPipe (wasm + modèle Holistic) et O
 depuis des CDN. Pour de vrais signes, remplacer `data/synthetic*` par `data/processed` (et un
 dataset continu annoté en glosses pour `train-ctc`).
 
+## Collecter de vraies données LSF (boucle complète)
+
+L'onglet **Collecte** de la démo web permet de constituer un vrai dataset sans installer
+d'outil externe :
+
+1. `cd web && npm run dev` → onglet **Collecte** (ne nécessite aucun modèle ONNX, seulement MediaPipe).
+2. **Activer la caméra**, choisir le type :
+   - **Signe isolé** : saisir le libellé (gloss) — autocomplétion depuis les 69 signes du
+     vocabulaire (`web/public/vocabulary.json`), max ~4 s par clip.
+   - **Phrase continue** : saisir les glosses séparées par des espaces (ex. `BONJOUR MERCI OUI`),
+     max ~10 s par clip.
+3. Cliquer **Enregistrer**, signer, puis **Arrêter** (arrêt automatique à la limite).
+4. **Télécharger le JSON** et le déposer dans `data/collected/` (sous-dossiers libres).
+   Un clip contient les landmarks bruts par frame (`pose`, `left_hand`, `right_hand`,
+   coordonnées arrondies à 1e-5, listes vides = groupe non détecté), pas la vidéo.
+5. Importer (normalise les landmarks, écrit les `.npz` et fusionne les manifests) :
+
+```powershell
+lsf import --input data/collected
+# isolé   -> data/processed   (manifest avec gloss)
+# continu -> data/continuous  (manifest avec glosses)
+```
+
+6. Entraîner sur ces données réelles :
+
+```powershell
+# signes isolés
+lsf train --input data/processed --output web/public/models/sign_classifier.pt `
+  --onnx web/public/models/sign_classifier.onnx --labels web/public/models/labels.json
+# phrases continues
+lsf train-ctc --input data/continuous --output web/public/models/ctc_classifier.pt `
+  --onnx web/public/models/ctc_classifier.onnx --labels web/public/models/ctc_labels.json
+```
+
+> Il faut au moins **2 glosses différentes** et plusieurs exemples par gloss pour entraîner.
+> Pour la reconnaissance continue, les phrases doivent contenir les mêmes signes (glosses)
+> que ceux vus à l'entraînement. Les dossiers `data/collected/`, `data/continuous/` et
+> `data/processed/` ne sont pas versionnés.
+
 ## Format des landmarks et features
 
 Chaque échantillon `.npz` contient :
@@ -226,12 +266,14 @@ lsf-recognition/
 │   ├── ctc_data.py             # chargement / split des phrases continues
 │   ├── ctc_model.py            # ContinuousSignClassifier + décodage glouton + checkpoint
 │   ├── ctc_train.py            # entraînement CTC, évaluation (phrase acc, gloss error rate)
+│   ├── collect.py              # import des clips JSON collectés → datasets + manifests
 │   ├── export.py               # export ONNX isolé + CTC + labels.json + vérification
 │   ├── predict.py              # inférence locale (isolé + continu)
-│   └── cli.py                  # commandes `lsf` (extract, vocab, synthetic*, train*, export, predict*)
-├── tests/                      # 21 tests (normalisation, features, modèle, smoke train/export, CTC)
+│   └── cli.py                  # commandes `lsf` (extract, vocab, import, synthetic*, train*, export*, predict*)
+├── tests/                      # 23 tests (normalisation, features, modèle, smoke train/export, CTC, collecte)
 └── web/                        # démo React + TypeScript + Vite
-    ├── src/App.tsx             # caméra, buffer, inférence, UI (modes isolé / continu)
+    ├── public/vocabulary.json  # glosses + traductions pour l'autocomplétion (Collecte)
+    ├── src/App.tsx             # caméra, buffers, inférence, collecte, UI (modes isolé / phrases / collecte)
     └── src/lib/                # holistic, features, classifier, ctc, ctc-decode, types
 ```
 

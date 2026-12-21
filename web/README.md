@@ -6,15 +6,39 @@ Application React + TypeScript + Vite qui fait tourner **entièrement dans le na
 3. normalisation + features (mêmes calculs que le Python, `src/lib/features.ts`)
 4. **ONNX Runtime Web** (`onnxruntime-web`) → modèle ONNX → résultat affiché
 
-Deux modes :
+Trois onglets :
 
-| Mode | Modèle | Comportement |
+| Onglet | Modèle | Comportement |
 |---|---|---|
 | **Signe isolé** | `sign_classifier.onnx` + `labels.json` | buffer de `n_frames` (32) → softmax → top-3 avec confiance |
-| **Phrases continues** | `ctc_classifier.onnx` + `ctc_labels.json` | buffer croissant (max 320 frames ≈ 10 s) → décodage CTC glouton de tout l'historique → transcription stable (3 décodages identiques) |
+| **Phrases** | `ctc_classifier.onnx` + `ctc_labels.json` | buffer croissant (max 320 frames ≈ 10 s) → décodage CTC glouton de tout l'historique → transcription stable (3 décodages identiques) |
+| **Collecte** | aucun (MediaPipe seul) | enregistre un signe ou une phrase, capture les landmarks par frame, exporte un **clip JSON** téléchargeable |
 
-Un onglet est désactivé si son modèle est absent. Le rendu et l'inférence restent locaux :
-aucune image n'est envoyée à un serveur.
+Un onglet de reconnaissance est désactivé si son modèle est absent ; **Collecte** reste toujours
+disponible (utile pour créer le dataset avant même d'avoir un modèle). Le rendu, l'inférence et
+la collecte restent locaux : aucune image n'est envoyée à un serveur.
+
+### Format d'un clip de collecte
+
+```json
+{
+  "version": 1,
+  "kind": "isolated",              // ou "continuous"
+  "gloss": "BONJOUR",              // null en continu
+  "glosses": ["BONJOUR"],          // ["BONJOUR", "MERCI"] en continu
+  "created_at": "2026-12-21T22:00:00.000Z",
+  "fps": 30.0,
+  "n_frames": 45,
+  "include_face": false,
+  "frames": [
+    { "pose": [[x, y, z], ...], "left_hand": [[...], ...], "right_hand": [] }
+  ]
+}
+```
+
+Les coordonnées sont arrondies à 1e-5 ; une liste vide signifie « groupe non détecté ».
+Le clip est importé côté Python par `lsf import --input data/collected` (normalisation épaules,
+écriture des `.npz`, fusion des manifests isolé / continu).
 
 ## Prérequis
 
@@ -74,10 +98,11 @@ npm run preview
 
 | Fichier | Rôle |
 |---|---|
-| `src/App.tsx` | caméra, boucle vidéo, buffers, inférence, bascule des deux modes, UI |
+| `src/App.tsx` | caméra, boucle vidéo, buffers, inférence, collecte, bascule des trois modes, UI |
 | `src/lib/holistic.ts` | création du `HolisticLandmarker` + conversion du résultat |
 | `src/lib/features.ts` | normalisation épaules + vecteur de features (miroir de `lsf/features.py`) |
 | `src/lib/classifier.ts` | ONNX Runtime Web + softmax (mode isolé) |
 | `src/lib/ctc.ts` | session ONNX Runtime Web pour le modèle CTC (axe temps dynamique, sous-échantillonnage ×4) |
 | `src/lib/ctc-decode.ts` | décodage CTC glouton + fusion stable de transcription (3 confirmations, pur, testable) |
-| `src/lib/types.ts` | types partagés |
+| `src/lib/types.ts` | types partagés (y compris `CollectedClip` / `CollectFrame`) |
+| `public/vocabulary.json` | 69 glosses + traductions pour l'autocomplétion de l'onglet Collecte |

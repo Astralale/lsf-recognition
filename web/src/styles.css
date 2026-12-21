@@ -373,3 +373,102 @@ button.small {
   line-height: 1.45;
   color: #64748b;
 }
+
+.hint code {
+  font-size: 0.72rem;
+  color: #a5b4fc;
+  background: rgba(129, 140, 248, 0.12);
+  padding: 0.05rem 0.3rem;
+  border-radius: 4px;
+}
+
+/* --- Collecte --- */
+.form-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.85rem;
+}
+
+.form-row label {
+  font-size: 0.76rem;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.form-row input,
+.form-row select {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(2, 6, 23, 0.65);
+  color: #e2e8f0;
+  outline: none;
+}
+
+.form-row input:focus,
+.form-row select:focus {
+  border-color: rgba(56, 189, 248, 0.65);
+}
+
+.form-row input::placeholder {
+  color: #475569;
+}
+
+.result-card button.primary,
+.result-card button.danger {
+  margin-top: 1rem;
+}
+
+button.danger {
+  background: linear-gradient(135deg, #fb7185, #f97316);
+  color: #1f0a0a;
+}
+
+.notice {
+  margin: 0.85rem 0 0;
+  font-size: 0.82rem;
+  color: #fcd34d;
+}
+
+.clip-card {
+  margin-top: 1rem;
+  padding: 0.85rem;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  background: rgba(56, 189, 248, 0.07);
+}
+
+.clip-card h3 {
+  margin: 0 0 0.45rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #7dd3fc;
+}
+
+.clip-card p {
+  margin: 0.2rem 0;
+  font-size: 0.88rem;
+  color: #e2e8f0;
+}
+
+.clip-meta {
+  color: #94a3b8 !important;
+  font-size: 0.8rem !important;
+}
+
+.clip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+
+.clip-actions button {
+  margin-top: 0 !important;
+  padding: 0.5rem 0.85rem;
+  font-size: 0.82rem;
+}

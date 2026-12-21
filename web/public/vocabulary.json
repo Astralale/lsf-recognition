@@ -1,0 +1,347 @@
+[
+  {
+    "gloss": "BONJOUR",
+    "fr": "bonjour",
+    "category": "politesse"
+  },
+  {
+    "gloss": "BONSOIR",
+    "fr": "bonsoir",
+    "category": "politesse"
+  },
+  {
+    "gloss": "MERCI",
+    "fr": "merci",
+    "category": "politesse"
+  },
+  {
+    "gloss": "AU-REVOIR",
+    "fr": "au revoir",
+    "category": "politesse"
+  },
+  {
+    "gloss": "S'IL-VOUS-PLAIT",
+    "fr": "s'il vous plaît",
+    "category": "politesse"
+  },
+  {
+    "gloss": "PARDON",
+    "fr": "pardon",
+    "category": "politesse"
+  },
+  {
+    "gloss": "OUI",
+    "fr": "oui",
+    "category": "politesse"
+  },
+  {
+    "gloss": "NON",
+    "fr": "non",
+    "category": "politesse"
+  },
+  {
+    "gloss": "MAMAN",
+    "fr": "maman",
+    "category": "personnes"
+  },
+  {
+    "gloss": "PAPA",
+    "fr": "papa",
+    "category": "personnes"
+  },
+  {
+    "gloss": "ENFANT",
+    "fr": "enfant",
+    "category": "personnes"
+  },
+  {
+    "gloss": "FRERE",
+    "fr": "frère",
+    "category": "personnes"
+  },
+  {
+    "gloss": "SOEUR",
+    "fr": "sœur",
+    "category": "personnes"
+  },
+  {
+    "gloss": "FAMILLE",
+    "fr": "famille",
+    "category": "personnes"
+  },
+  {
+    "gloss": "AMI",
+    "fr": "ami",
+    "category": "personnes"
+  },
+  {
+    "gloss": "PROFESSEUR",
+    "fr": "professeur",
+    "category": "personnes"
+  },
+  {
+    "gloss": "MANGER",
+    "fr": "manger",
+    "category": "verbes"
+  },
+  {
+    "gloss": "BOIRE",
+    "fr": "boire",
+    "category": "verbes"
+  },
+  {
+    "gloss": "ALLER",
+    "fr": "aller",
+    "category": "verbes"
+  },
+  {
+    "gloss": "VENIR",
+    "fr": "venir",
+    "category": "verbes"
+  },
+  {
+    "gloss": "VOULOIR",
+    "fr": "vouloir",
+    "category": "verbes"
+  },
+  {
+    "gloss": "AVOIR",
+    "fr": "avoir",
+    "category": "verbes"
+  },
+  {
+    "gloss": "ETRE",
+    "fr": "être",
+    "category": "verbes"
+  },
+  {
+    "gloss": "FAIRE",
+    "fr": "faire",
+    "category": "verbes"
+  },
+  {
+    "gloss": "AIMER",
+    "fr": "aimer",
+    "category": "verbes"
+  },
+  {
+    "gloss": "SAVOIR",
+    "fr": "savoir",
+    "category": "verbes"
+  },
+  {
+    "gloss": "COMPRENDRE",
+    "fr": "comprendre",
+    "category": "verbes"
+  },
+  {
+    "gloss": "PARLER",
+    "fr": "parler",
+    "category": "verbes"
+  },
+  {
+    "gloss": "VOIR",
+    "fr": "voir",
+    "category": "verbes"
+  },
+  {
+    "gloss": "DONNER",
+    "fr": "donner",
+    "category": "verbes"
+  },
+  {
+    "gloss": "PRENDRE",
+    "fr": "prendre",
+    "category": "verbes"
+  },
+  {
+    "gloss": "TRAVAILLER",
+    "fr": "travailler",
+    "category": "verbes"
+  },
+  {
+    "gloss": "DORMIR",
+    "fr": "dormir",
+    "category": "verbes"
+  },
+  {
+    "gloss": "JOUER",
+    "fr": "jouer",
+    "category": "verbes"
+  },
+  {
+    "gloss": "AUJOURD'HUI",
+    "fr": "aujourd'hui",
+    "category": "temps"
+  },
+  {
+    "gloss": "DEMAIN",
+    "fr": "demain",
+    "category": "temps"
+  },
+  {
+    "gloss": "HIER",
+    "fr": "hier",
+    "category": "temps"
+  },
+  {
+    "gloss": "MAINTENANT",
+    "fr": "maintenant",
+    "category": "temps"
+  },
+  {
+    "gloss": "MATIN",
+    "fr": "matin",
+    "category": "temps"
+  },
+  {
+    "gloss": "SOIR",
+    "fr": "soir",
+    "category": "temps"
+  },
+  {
+    "gloss": "QUOI",
+    "fr": "quoi",
+    "category": "questions"
+  },
+  {
+    "gloss": "QUI",
+    "fr": "qui",
+    "category": "questions"
+  },
+  {
+    "gloss": "OU",
+    "fr": "où",
+    "category": "questions"
+  },
+  {
+    "gloss": "QUAND",
+    "fr": "quand",
+    "category": "questions"
+  },
+  {
+    "gloss": "POURQUOI",
+    "fr": "pourquoi",
+    "category": "questions"
+  },
+  {
+    "gloss": "COMMENT",
+    "fr": "comment",
+    "category": "questions"
+  },
+  {
+    "gloss": "COMBIEN",
+    "fr": "combien",
+    "category": "questions"
+  },
+  {
+    "gloss": "MAISON",
+    "fr": "maison",
+    "category": "quotidien"
+  },
+  {
+    "gloss": "ECOLE",
+    "fr": "école",
+    "category": "quotidien"
+  },
+  {
+    "gloss": "TRAVAIL",
+    "fr": "travail",
+    "category": "quotidien"
+  },
+  {
+    "gloss": "EAU",
+    "fr": "eau",
+    "category": "quotidien"
+  },
+  {
+    "gloss": "PAIN",
+    "fr": "pain",
+    "category": "quotidien"
+  },
+  {
+    "gloss": "CAFE",
+    "fr": "café",
+    "category": "quotidien"
+  },
+  {
+    "gloss": "ARGENT",
+    "fr": "argent",
+    "category": "quotidien"
+  },
+  {
+    "gloss": "TELEPHONE",
+    "fr": "téléphone",
+    "category": "quotidien"
+  },
+  {
+    "gloss": "LIVRE",
+    "fr": "livre",
+    "category": "quotidien"
+  },
+  {
+    "gloss": "VOITURE",
+    "fr": "voiture",
+    "category": "quotidien"
+  },
+  {
+    "gloss": "GRAND",
+    "fr": "grand",
+    "category": "etats"
+  },
+  {
+    "gloss": "PETIT",
+    "fr": "petit",
+    "category": "etats"
+  },
+  {
+    "gloss": "BON",
+    "fr": "bon",
+    "category": "etats"
+  },
+  {
+    "gloss": "BEAU",
+    "fr": "beau",
+    "category": "etats"
+  },
+  {
+    "gloss": "CONTENT",
+    "fr": "content",
+    "category": "etats"
+  },
+  {
+    "gloss": "TRISTE",
+    "fr": "triste",
+    "category": "etats"
+  },
+  {
+    "gloss": "FATIGUE",
+    "fr": "fatigué",
+    "category": "etats"
+  },
+  {
+    "gloss": "ROUGE",
+    "fr": "rouge",
+    "category": "couleurs"
+  },
+  {
+    "gloss": "BLEU",
+    "fr": "bleu",
+    "category": "couleurs"
+  },
+  {
+    "gloss": "VERT",
+    "fr": "vert",
+    "category": "couleurs"
+  },
+  {
+    "gloss": "NOIR",
+    "fr": "noir",
+    "category": "couleurs"
+  },
+  {
+    "gloss": "BLANC",
+    "fr": "blanc",
+    "category": "couleurs"
+  }
+]
