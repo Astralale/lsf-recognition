@@ -15,8 +15,15 @@ data/raw/*
 !data/raw/.gitkeep
 data/processed/*
 !data/processed/.gitkeep
+data/synthetic/
 models/*
 !models/.gitkeep
+
+# Web
+node_modules/
+web/dist/
+web/public/models/*
+!web/public/models/.gitkeep
 
 # Médias et poids
 *.mp4
