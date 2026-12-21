@@ -1,0 +1,117 @@
+# Vocabulaire de départ (v1) — reconnaissance de signes isolés en LSF.
+#
+# Chaque entrée associe :
+#   - gloss : l'étiquette normalisée utilisée par le modèle (majuscules, tirets)
+#   - fr    : le mot français correspondant (affichage / futur dictionnaire)
+#
+# Ce vocabulaire sert de référence partagée entre l'entraînement, les données
+# et la démo web. Il pourra être étendu au fil des itérations.
+
+version: 1
+language: LSF
+description: >
+  Socle de 69 signes utilitaires pour la reconnaissance isolée temps réel.
+  Couvre les salutations, la famille, les verbes fréquents, le temps, les
+  questions, le quotidien, les états et les couleurs.
+
+categories:
+  - id: politesse
+    label: Salutations et politesse
+    signs:
+      - { gloss: BONJOUR, fr: bonjour }
+      - { gloss: BONSOIR, fr: bonsoir }
+      - { gloss: MERCI, fr: merci }
+      - { gloss: AU-REVOIR, fr: au revoir }
+      - { gloss: "S'IL-VOUS-PLAIT", fr: s'il vous plaît }
+      - { gloss: PARDON, fr: pardon }
+      - { gloss: OUI, fr: oui }
+      - { gloss: NON, fr: non }
+
+  - id: personnes
+    label: Personnes et famille
+    signs:
+      - { gloss: MAMAN, fr: maman }
+      - { gloss: PAPA, fr: papa }
+      - { gloss: ENFANT, fr: enfant }
+      - { gloss: FRERE, fr: frère }
+      - { gloss: SOEUR, fr: sœur }
+      - { gloss: FAMILLE, fr: famille }
+      - { gloss: AMI, fr: ami }
+      - { gloss: PROFESSEUR, fr: professeur }
+
+  - id: verbes
+    label: Verbes fréquents
+    signs:
+      - { gloss: MANGER, fr: manger }
+      - { gloss: BOIRE, fr: boire }
+      - { gloss: ALLER, fr: aller }
+      - { gloss: VENIR, fr: venir }
+      - { gloss: VOULOIR, fr: vouloir }
+      - { gloss: AVOIR, fr: avoir }
+      - { gloss: ETRE, fr: être }
+      - { gloss: FAIRE, fr: faire }
+      - { gloss: AIMER, fr: aimer }
+      - { gloss: SAVOIR, fr: savoir }
+      - { gloss: COMPRENDRE, fr: comprendre }
+      - { gloss: PARLER, fr: parler }
+      - { gloss: VOIR, fr: voir }
+      - { gloss: DONNER, fr: donner }
+      - { gloss: PRENDRE, fr: prendre }
+      - { gloss: TRAVAILLER, fr: travailler }
+      - { gloss: DORMIR, fr: dormir }
+      - { gloss: JOUER, fr: jouer }
+
+  - id: temps
+    label: Temps
+    signs:
+      - { gloss: "AUJOURD'HUI", fr: aujourd'hui }
+      - { gloss: DEMAIN, fr: demain }
+      - { gloss: HIER, fr: hier }
+      - { gloss: MAINTENANT, fr: maintenant }
+      - { gloss: MATIN, fr: matin }
+      - { gloss: SOIR, fr: soir }
+
+  - id: questions
+    label: Mots interrogatifs
+    signs:
+      - { gloss: QUOI, fr: quoi }
+      - { gloss: QUI, fr: qui }
+      - { gloss: OU, fr: où }
+      - { gloss: QUAND, fr: quand }
+      - { gloss: POURQUOI, fr: pourquoi }
+      - { gloss: COMMENT, fr: comment }
+      - { gloss: COMBIEN, fr: combien }
+
+  - id: quotidien
+    label: Quotidien (objets et lieux)
+    signs:
+      - { gloss: MAISON, fr: maison }
+      - { gloss: ECOLE, fr: école }
+      - { gloss: TRAVAIL, fr: travail }
+      - { gloss: EAU, fr: eau }
+      - { gloss: PAIN, fr: pain }
+      - { gloss: CAFE, fr: café }
+      - { gloss: ARGENT, fr: argent }
+      - { gloss: TELEPHONE, fr: téléphone }
+      - { gloss: LIVRE, fr: livre }
+      - { gloss: VOITURE, fr: voiture }
+
+  - id: etats
+    label: Adjectifs et états
+    signs:
+      - { gloss: GRAND, fr: grand }
+      - { gloss: PETIT, fr: petit }
+      - { gloss: BON, fr: bon }
+      - { gloss: BEAU, fr: beau }
+      - { gloss: CONTENT, fr: content }
+      - { gloss: TRISTE, fr: triste }
+      - { gloss: FATIGUE, fr: fatigué }
+
+  - id: couleurs
+    label: Couleurs
+    signs:
+      - { gloss: ROUGE, fr: rouge }
+      - { gloss: BLEU, fr: bleu }
+      - { gloss: VERT, fr: vert }
+      - { gloss: NOIR, fr: noir }
+      - { gloss: BLANC, fr: blanc }
