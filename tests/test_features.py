@@ -66,3 +66,23 @@ def test_resample_single_frame():
     out = resample_features(x, 6)
     assert out.shape == (6, 4)
     assert np.allclose(out, 1.0)
+
+
+def test_trim_to_active_crops_rest_frames():
+    from lsf.features import trim_to_active
+
+    feats = np.zeros((20, 228), dtype=np.float32)
+    feats[6:12, 227] = 1.0  # main droite présente sur les frames 6..11
+
+    out = trim_to_active(feats, pad=2)
+
+    assert out.shape[0] == 10  # frames 4..13
+    np.testing.assert_array_equal(out, feats[4:14])
+
+
+def test_trim_to_active_keeps_sequence_without_hands():
+    from lsf.features import trim_to_active
+
+    feats = np.zeros((15, 228), dtype=np.float32)
+    out = trim_to_active(feats, pad=2)
+    assert out.shape == feats.shape

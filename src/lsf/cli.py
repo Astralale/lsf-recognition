@@ -54,6 +54,7 @@ def cmd_extract(args: argparse.Namespace) -> int:
                 rows[row["id"]] = row
 
     failed = 0
+    next_start_ms = 0
     try:
         for gloss, video in tqdm(videos, desc="Extraction landmarks", unit="vidéo"):
             sample_id = f"{gloss}/{video.stem}"
@@ -66,7 +67,9 @@ def cmd_extract(args: argparse.Namespace) -> int:
                     landmarker,
                     include_face=args.face,
                     max_frames=args.max_frames,
+                    start_timestamp_ms=next_start_ms,
                 )
+                next_start_ms = int(getattr(seq, "last_timestamp_ms", next_start_ms)) + 1000
                 seq = normalize(seq)
                 seq.save(out_path)
                 row = {
@@ -87,6 +90,9 @@ def cmd_extract(args: argparse.Namespace) -> int:
                 rows[sample_id] = row
             except Exception as exc:  # noqa: BLE001
                 failed += 1
+                # L'horloge du landmarker a pu avancer avant l'échec : on repart
+                # largement au-delà pour rester strictement croissant.
+                next_start_ms += 60_000
                 logger.warning("Échec %s : %s", video, exc)
     finally:
         close = getattr(landmarker, "close", None)
@@ -261,6 +267,8 @@ def cmd_train(args: argparse.Namespace) -> int:
         seed=args.seed,
         noise_std=args.noise_std,
         use_face=args.use_face,
+        label_smoothing=args.label_smoothing,
+        trim=not args.no_trim,
     )
 
     result = train_model(args.input, config, args.output)
@@ -440,6 +448,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_tr.add_argument("--val-fraction", type=float, default=0.2)
     p_tr.add_argument("--seed", type=int, default=42)
     p_tr.add_argument("--noise-std", type=float, default=0.01)
+    p_tr.add_argument("--label-smoothing", type=float, default=0.0)
+    p_tr.add_argument(
+        "--no-trim",
+        action="store_true",
+        help="Ne pas recadrer les clips sur les frames où une main est détectée.",
+    )
     p_tr.set_defaults(func=cmd_train)
 
     # --- export ---

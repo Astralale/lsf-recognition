@@ -32,7 +32,7 @@ MODEL_URL = (
 )
 DEFAULT_MODEL_PATH = Path("models") / "holistic_landmarker.task"
 
-VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v"}
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".ogv", ".mpg", ".mpeg"}
 
 
 def ensure_model(path: str | Path = DEFAULT_MODEL_PATH) -> Path:
@@ -104,14 +104,21 @@ def extract_video(
     landmarker: "vision.HolisticLandmarker",
     include_face: bool = False,
     max_frames: int | None = None,
+    start_timestamp_ms: int = 0,
 ) -> LandmarkSequence:
     """Extrait les landmarks bruts d'une vidéo.
+
+    MediaPipe (mode VIDEO) exige des timestamps strictement croissants sur toute
+    la durée de vie du ``landmarker``. Pour traiter plusieurs vidéos avec la
+    même instance, passer ``start_timestamp_ms`` supérieur au dernier timestamp
+    utilisé (la séquence retournée expose ``last_timestamp_ms`` et ``fps``).
 
     Args:
         video_path: chemin de la vidéo.
         landmarker: instance ``HolisticLandmarker`` (mode VIDEO).
-        include_face: inclure les 468 landmarks du visage.
+        include_face: inclure les landmarks du visage.
         max_frames: limiter le nombre de frames traitées (utile pour les tests).
+        start_timestamp_ms: horloge de départ (ms) pour ``detect_for_video``.
 
     Returns:
         Une ``LandmarkSequence`` non normalisée.
@@ -122,7 +129,8 @@ def extract_video(
         raise FileNotFoundError(f"Impossible d'ouvrir la vidéo : {video_path}")
 
     fps = cap.get(cv2.CAP_PROP_FPS)
-    if not fps or not np.isfinite(fps) or fps <= 0:
+    # Certains WebM exposent un fps aberrant (ex. 1000) : on retombe sur 30.
+    if not fps or not np.isfinite(fps) or fps <= 0 or fps > 240:
         fps = 30.0
 
     pose_frames: list[np.ndarray | None] = []
@@ -131,7 +139,7 @@ def extract_video(
     face_frames: list[np.ndarray | None] = []
 
     idx = 0
-    timestamp_ms = 0
+    timestamp_ms = int(start_timestamp_ms)
     try:
         while True:
             ok, frame = cap.read()
@@ -147,7 +155,7 @@ def extract_video(
             )
 
             # Timestamp strictement croissant requis par detect_for_video.
-            ts = int(round(idx * 1000.0 / fps))
+            ts = int(start_timestamp_ms) + int(round(idx * 1000.0 / fps))
             timestamp_ms = ts if idx == 0 else max(ts, timestamp_ms + 1)
             result = landmarker.detect_for_video(image, timestamp_ms)
 
@@ -163,12 +171,16 @@ def extract_video(
     if idx == 0:
         raise ValueError(f"Vidéo vide ou illisible : {video_path}")
 
-    return LandmarkSequence(
+    seq = LandmarkSequence(
         pose=_stack(pose_frames, POSE_COUNT),
         left_hand=_stack(left_frames, HAND_COUNT),
         right_hand=_stack(right_frames, HAND_COUNT),
         face=_stack(face_frames, FACE_COUNT) if include_face else None,
     )
+    # Horloge / cadence utiles pour enchaîner plusieurs vidéos avec le même landmarker.
+    seq.fps = float(fps)
+    seq.last_timestamp_ms = int(timestamp_ms)
+    return seq
 
 
 def discover_videos(raw_dir: str | Path) -> Iterator[tuple[str, Path]]:

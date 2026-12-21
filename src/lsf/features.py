@@ -65,6 +65,32 @@ def sequence_to_features(seq: LandmarkSequence, use_face: bool = False) -> np.nd
     return np.concatenate(blocks, axis=1).astype(np.float32)
 
 
+def trim_to_active(
+    features: np.ndarray,
+    pad: int = 4,
+    min_frames: int = 8,
+) -> np.ndarray:
+    """Recadre une séquence sur sa partie active (au moins une main détectée).
+
+    Les vidéos réelles contiennent souvent de longues plages de repos avant/après
+    le signe. On garde ``pad`` frames de marge de chaque côté. Si aucune main
+    n'est détectée ou si le résultat est trop court, la séquence est inchangée.
+    """
+    if features.shape[1] < 228:
+        return features
+    left_present = features[:, 163] > 0.5  # fin du bloc left_hand (21*3+1)
+    right_present = features[:, 227] > 0.5  # fin du bloc right_hand
+    active = left_present | right_present
+    idx = np.where(active)[0]
+    if len(idx) == 0:
+        return features
+    start = max(0, int(idx[0]) - pad)
+    end = min(features.shape[0], int(idx[-1]) + pad + 1)
+    if end - start < min_frames:
+        return features
+    return features[start:end]
+
+
 def resample_features(features: np.ndarray, n_frames: int) -> np.ndarray:
     """Ré-échantillonne une séquence ``(T, D)`` à ``n_frames`` frames (linéaire)."""
     features = np.asarray(features, dtype=np.float32)

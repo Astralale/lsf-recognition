@@ -8,6 +8,7 @@ from pathlib import Path
 import yaml
 
 DEFAULT_VOCABULARY_PATH = Path(__file__).resolve().parents[2] / "config" / "vocabulary.yaml"
+EXTRA_LABELS_PATH = Path(__file__).resolve().parents[2] / "config" / "real_labels.yaml"
 
 
 @dataclass(frozen=True)
@@ -45,5 +46,15 @@ def load_vocabulary(path: str | Path | None = None) -> list[Sign]:
 
 
 def gloss_to_french(path: str | Path | None = None) -> dict[str, str]:
-    """Retourne un dictionnaire ``{gloss: mot français}``."""
-    return {sign.gloss: sign.fr for sign in load_vocabulary(path)}
+    """Retourne un dictionnaire ``{gloss: mot français}``.
+
+    Inclut, s'il existe, ``config/real_labels.yaml`` (traductions des signes
+    réels collectés hors vocabulaire principal).
+    """
+    mapping = {sign.gloss: sign.fr for sign in load_vocabulary(path)}
+    if path is None and EXTRA_LABELS_PATH.exists():
+        with EXTRA_LABELS_PATH.open("r", encoding="utf-8") as fh:
+            extra = yaml.safe_load(fh) or {}
+        for gloss, fr in extra.items():
+            mapping.setdefault(str(gloss), str(fr))
+    return mapping

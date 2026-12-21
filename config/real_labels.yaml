@@ -1,0 +1,28 @@
+# Traductions françaises des signes réels collectés sur Wikimedia Commons
+# qui ne font pas partie du vocabulaire principal (config/vocabulary.yaml).
+# Clé = gloss (majuscules, tirets), valeur = mot/expression française.
+
+COQUILLAGE: coquillage
+ACHAT: achat
+ACHETER: acheter
+CHINOIS: chinois
+COUSCOUS: couscous
+CRABE: crabe
+DE-RIEN: de rien
+ENCORE: encore
+FILM: film
+HISTOIRE: histoire
+LAPIN: lapin
+PEUR: peur
+PRET: prêt
+REMBOURSER: rembourser
+THEATRE: théâtre
+ACCUEILLIR: accueillir
+ASCENSEUR: ascenseur
+AVOCAT: avocat
+BIBLIOTHEQUE: bibliothèque
+CHAPEAU: chapeau
+CHEMIN: chemin
+CLOWN: clown
+DEMANDER: demander
+REGARDER: regarder

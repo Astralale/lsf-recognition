@@ -34,6 +34,7 @@ class TrainConfig:
     noise_std: float = 0.01
     label_smoothing: float = 0.0
     use_face: bool = False
+    trim: bool = True
 
 
 class SignDataset(Dataset):
@@ -111,7 +112,7 @@ def train_model(
     np.random.seed(config.seed)
     torch.manual_seed(config.seed)
 
-    samples = load_samples(processed_dir, use_face=config.use_face)
+    samples = load_samples(processed_dir, use_face=config.use_face, trim=config.trim)
     if not samples:
         raise ValueError("Aucun échantillon dans le manifest.")
 

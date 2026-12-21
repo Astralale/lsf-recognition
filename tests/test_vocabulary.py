@@ -16,4 +16,7 @@ def test_gloss_to_french_mapping():
     mapping = gloss_to_french()
     assert mapping["BONJOUR"] == "bonjour"
     assert mapping["MERCI"] == "merci"
-    assert len(mapping) == len(load_vocabulary())
+    assert len(mapping) >= len(load_vocabulary())
+    # traductions supplémentaires des signes réels (config/real_labels.yaml)
+    assert mapping.get("THEATRE") == "théâtre"
+    assert mapping.get("DE-RIEN") == "de rien"

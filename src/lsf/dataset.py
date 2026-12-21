@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .features import sequence_to_features
+from .features import sequence_to_features, trim_to_active
 from .schema import LandmarkSequence
 
 
@@ -34,19 +34,25 @@ def load_manifest(processed_dir: str | Path) -> list[dict]:
     return rows
 
 
-def load_samples(processed_dir: str | Path, use_face: bool = False) -> list[Sample]:
-    """Charge chaque échantillon du manifest et calcule ses features ``(T, D)``."""
+def load_samples(
+    processed_dir: str | Path,
+    use_face: bool = False,
+    trim: bool = True,
+) -> list[Sample]:
+    """Charge chaque échantillon du manifest et calcule ses features ``(T, D)``.
+
+    Args:
+        trim: recadrer sur la partie active (mains détectées) pour retirer les
+            plages de repos en début/fin de clip.
+    """
     processed_dir = Path(processed_dir)
     samples: list[Sample] = []
     for row in load_manifest(processed_dir):
         seq = LandmarkSequence.load(processed_dir / row["landmarks"])
-        samples.append(
-            Sample(
-                id=row["id"],
-                gloss=row["gloss"],
-                features=sequence_to_features(seq, use_face=use_face),
-            )
-        )
+        features = sequence_to_features(seq, use_face=use_face)
+        if trim:
+            features = trim_to_active(features)
+        samples.append(Sample(id=row["id"], gloss=row["gloss"], features=features))
     return samples
 
 
