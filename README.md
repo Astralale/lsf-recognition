@@ -11,6 +11,7 @@ Reconnaissance de la **Langue des Signes Française (LSF)** en temps réel : cam
 - [x] **Phase 1** — reconnaissance de signes isolés : features, dataset, Transformer + classifieur, entraînement, export ONNX, prédiction locale, démo web React + MediaPipe + ONNX Runtime Web.
 - [x] **Phase 2** — reconnaissance continue : phrases synthétiques, Transformer + **CTC**, décodage glouton, export ONNX à temps dynamique, mode « Phrases continues » dans la démo web (buffer croissant + transcription stable après 3 confirmations).
 - [x] **Collecte de données** — onglet « Collecte » dans la démo web (enregistrement de signes / phrases, capture des landmarks, export JSON) + commande `lsf import` (JSON → datasets isolé et continu prêts à entraîner).
+- [x] **Données réelles LSF** — 36 signes, 103 vidéos réelles Wikimedia Commons (multi-signeurs, licences libres) téléchargées par script, landmarks extraits, modèle isolé entraîné sur ces vrais signes.
 - [ ] **Phase 3** — robustesse et polish (vraies données LSF, multi-signeurs, visage, quantization).
 
 > ⚠️ **Phases 1 et 2 validées sur données synthétiques** (5 faux signes et phrases de 2–4 signes) :
@@ -149,7 +150,20 @@ lsf predict-ctc --checkpoint models/ctc_classifier.pt --input data/synthetic_con
   (`web/src/lib/ctc-decode.ts`, fonction `mergeTranscript`) — cela élimine les faux signes
   décodés sur un signe encore en cours. Le bouton « Effacer la phrase » vide le buffer.
 
-## Résultats (dataset synthétique)
+## Résultats
+
+**Données réelles LSF** (36 signes, 103 vidéos Wikimedia Commons ; 67 train / 36 val, une
+vidéo de validation par classe, généralement d'un signeur/source différent) :
+
+| Modèle | Validation | Remarque |
+|---|---|---|
+| Isolé réel (`SignClassifier`, d_model 64, recadrage actif, dropout 0.2, label smoothing 0.1) | **top-1 0.222**, **top-3 0.389**, **top-5 0.611** | train acc 0.925 |
+
+> Le modèle réel est limité par le volume de données ouvertes : 2 à 5 vidéos par signe,
+> souvent un seul signeur par (signe, source). La généralisation à de nouveaux signeurs
+> reste faible ; collecter davantage de vidéos (onglet Collecte) est la voie d'amélioration.
+
+**Données synthétiques** (validation technique du pipeline, pas de vrais signes) :
 
 | Modèle | Validation | Remarque |
 |---|---|---|
@@ -157,8 +171,9 @@ lsf predict-ctc --checkpoint models/ctc_classifier.pt --input data/synthetic_con
 | Continu (`ContinuousSignClassifier` + CTC) | **phrase acc 0.975**, **gloss error rate 0.007** (40 phrases) | 160 phrases train / 40 val |
 | Décodage streaming simulé (confirmations ×3, 30 phrases longues) | **30/30 exactes** | buffer croissant + frames de repos |
 
-> Ces chiffres mesurent la validité du **pipeline** sur des données synthétiques ; ils ne
-> préjugent pas des performances sur de vrais signes LSF.
+> Le modèle continu (CTC) reste entraîné sur des phrases synthétiques faute de corpus
+> continu LSF ouvert ; le modèle isolé de la démo web, lui, est entraîné sur les vidéos
+> réelles ci-dessus.
 
 ## Démo web
 
@@ -224,6 +239,35 @@ lsf train-ctc --input data/continuous --output web/public/models/ctc_classifier.
 > que ceux vus à l'entraînement. Les dossiers `data/collected/`, `data/continuous/` et
 > `data/processed/` ne sont pas versionnés.
 
+## Jeu de données réel LSF (Wikimedia Commons)
+
+Pour disposer de **vraies vidéos de LSF** sans caméra ni corpus privé, un dataset a été
+constitué depuis Wikimedia Commons (catégorie *French Sign Language* et sous-catégorie
+*Elix* : séries Lingua Libre `LL-Q33302 (fsl)-…`, série Laura Jauvert, Elix, LSF Vocab) :
+
+- **36 signes**, **103 vidéos**, 2 à 5 signeurs/sources par signe (7 signeurs Lingua Libre
+  + Elix + Laura Jauvert) ;
+- licences : **58 CC0**, **28 CC BY 3.0**, **14 CC BY-SA 4.0**, **3 CC BY-SA 2.0** ;
+- sélection curatée et reproductible dans `config/real_sources.json` ;
+- attribution complète (œuvre, auteur, licence, lien) : `docs/CREDITS_LSF_WIKIMEDIA.md`.
+
+```powershell
+python scripts/fetch_lsf_dataset.py          # télécharge dans data/raw/<GLOSS>/ (non versionné)
+lsf extract --input data/raw --output data/processed
+lsf train --input data/processed --output web/public/models/sign_classifier.pt `
+  --onnx web/public/models/sign_classifier.onnx --labels web/public/models/labels.json `
+  --epochs 70 --batch-size 8 --d-model 64 --dropout 0.2 --noise-std 0.02 `
+  --label-smoothing 0.1 --seed 42
+```
+
+Le pipeline isole automatiquement la partie active du clip (frames où une main est détectée,
+marge de 4 frames) et les traductions françaises des 36 signes proviennent de
+`config/vocabulary.yaml` + `config/real_labels.yaml`.
+
+> Les vidéos ne sont pas versionnées. Les contenus CC BY-SA imposent le partage à
+> l'identique des données dérivées (landmarks, modèle entraîné) ; les traductions des
+> signes hors vocabulaire principal sont dans `config/real_labels.yaml`.
+
 ## Format des landmarks et features
 
 Chaque échantillon `.npz` contient :
@@ -249,10 +293,16 @@ Chaque échantillon `.npz` contient :
 
 ```
 lsf-recognition/
-├── config/vocabulary.yaml      # vocabulaire de référence (glosses → français)
+├── config/
+│   ├── vocabulary.yaml         # vocabulaire de référence (glosses → français)
+│   ├── real_labels.yaml        # traductions des signes réels hors vocabulaire
+│   └── real_sources.json       # sélection curatée des vidéos Wikimedia Commons
+├── docs/CREDITS_LSF_WIKIMEDIA.md  # attribution des vidéos réelles (auteurs, licences)
 ├── data/                       # vidéos / landmarks / synthétique — non versionnés
 ├── models/                     # modèles téléchargés / entraînés — non versionnés
-├── scripts/extract_landmarks.py
+├── scripts/
+│   ├── extract_landmarks.py
+│   └── fetch_lsf_dataset.py    # téléchargement débit-limité + génération des crédits
 ├── src/lsf/
 │   ├── schema.py               # schéma + LandmarkSequence (save/load/presence)
 │   ├── normalize.py            # normalisation épaules
@@ -270,7 +320,7 @@ lsf-recognition/
 │   ├── export.py               # export ONNX isolé + CTC + labels.json + vérification
 │   ├── predict.py              # inférence locale (isolé + continu)
 │   └── cli.py                  # commandes `lsf` (extract, vocab, import, synthetic*, train*, export*, predict*)
-├── tests/                      # 23 tests (normalisation, features, modèle, smoke train/export, CTC, collecte)
+├── tests/                      # 25 tests (normalisation, features, modèle, smoke train/export, CTC, collecte)
 └── web/                        # démo React + TypeScript + Vite
     ├── public/vocabulary.json  # glosses + traductions pour l'autocomplétion (Collecte)
     ├── src/App.tsx             # caméra, buffers, inférence, collecte, UI (modes isolé / phrases / collecte)
