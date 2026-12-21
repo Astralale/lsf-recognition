@@ -9,24 +9,28 @@ Reconnaissance de la **Langue des Signes Française (LSF)** en temps réel : cam
 
 - [x] **Phase 0** — socle : dépôt, environnement Python, vocabulaire v1, extraction des landmarks MediaPipe, normalisation, manifest, tests.
 - [x] **Phase 1** — reconnaissance de signes isolés : features, dataset, Transformer + classifieur, entraînement, export ONNX, prédiction locale, démo web React + MediaPipe + ONNX Runtime Web.
-- [ ] **Phase 2** — reconnaissance continue (Transformer + CTC, glosses → français).
-- [ ] **Phase 3** — robustesse et polish.
+- [x] **Phase 2** — reconnaissance continue : phrases synthétiques, Transformer + **CTC**, décodage glouton, export ONNX à temps dynamique, mode « Phrases continues » dans la démo web (fenêtre glissante + transcription stable).
+- [ ] **Phase 3** — robustesse et polish (vraies données LSF, multi-signeurs, visage, quantization).
 
-> ⚠️ **Phase 1 validée sur données synthétiques** (5 faux signes) : tout le pipeline
-> entraînement → ONNX → navigateur fonctionne de bout en bout. Pour de vrais signes LSF,
-> il faut fournir de vraies vidéos dans `data/raw/<GLOSS>/` puis relancer `extract` + `train`
-> (voir « Données réelles » plus bas).
+> ⚠️ **Phases 1 et 2 validées sur données synthétiques** (5 faux signes et phrases de 2–4 signes) :
+> tout le pipeline entraînement → ONNX → navigateur fonctionne de bout en bout. Pour de vrais
+> signes LSF, il faut fournir de vraies vidéos dans `data/raw/<GLOSS>/` puis relancer
+> `extract` + `train` / `train-ctc`.
 
 ## Comment ça marche
 
 ```
 [Entraînement — Python, hors-ligne]
-   vidéos LSF ──► MediaPipe (landmarks) ──► features (T, 228) ──► Transformer + classifieur
-        ──► checkpoint PyTorch ──► export ONNX + labels.json
+   vidéos LSF ──► MediaPipe (landmarks) ──► features (T, 228)
+        ├─► signes isolés : Transformer + classifieur (softmax)
+        └─► phrases continues : Transformer + CTC (logits T × (C+1), blank=0)
+        ──► checkpoints PyTorch ──► export ONNX + labels.json
 
 [Démo web — navigateur, 100 % local]
    caméra ──► getUserMedia ──► MediaPipe Tasks JS (Holistic) ──► landmarks
-        ──► features (mêmes calculs que Python) ──► ONNX Runtime Web ──► signe reconnu
+        ──► features (mêmes calculs que Python) ──► ONNX Runtime Web
+             ├─ mode « Signe isolé »  : softmax → signe reconnu
+             └─ mode « Phrases continues » : CTC glouton + fenêtre glissante → phrase française
 ```
 
 ## Stack
@@ -34,7 +38,7 @@ Reconnaissance de la **Langue des Signes Française (LSF)** en temps réel : cam
 | Brique | Outils |
 |---|---|
 | Extraction landmarks | MediaPipe Holistic (Tasks API, Python & JS) |
-| Entraînement | PyTorch, Transformer encoder maison + pooling + classifieur |
+| Entraînement | PyTorch, Transformer encoder maison + pooling/classifieur (isolé) ou tête CTC (continu) |
 | Export / inférence | ONNX / ONNX Runtime (Web) |
 | Démo web | React 19 + TypeScript + Vite, `@mediapipe/tasks-vision`, `onnxruntime-web` |
 
@@ -115,23 +119,70 @@ lsf synthetic --output data/synthetic --samples 24
 Génère 5 faux signes à trajectoires distinctes (`BONJOUR`, `MERCI`, `OUI`, `NON`, `MANGER`).
 **Ce ne sont pas de vrais signes LSF** : uniquement pour tester le pipeline sans données réelles.
 
+### 7. Reconnaissance continue (CTC)
+
+```powershell
+# dataset continu synthétique : phrases uniques de 2 à 4 signes (repos entre les signes)
+lsf synthetic-continuous --output data/synthetic_continuous --phrases 200
+
+# entraînement Transformer + CTC + export ONNX (défauts : 150 epochs, batch 16, lr 2e-3)
+lsf train-ctc --input data/synthetic_continuous --output models/ctc_classifier.pt `
+  --onnx models/ctc_classifier.onnx --labels models/ctc_labels.json
+
+# ré-exporter un checkpoint sans ré-entraîner
+lsf export-ctc --checkpoint models/ctc_classifier.pt --onnx models/ctc_classifier.onnx --labels models/ctc_labels.json
+
+# décodage d'une séquence .npz complète
+lsf predict-ctc --checkpoint models/ctc_classifier.pt --input data/synthetic_continuous/landmarks/phrase_0000.npz
+```
+
+- **Architecture** : front-end convolutif temporel (2 × `Conv1d`, stride 2 → **sous-échantillonnage ×4**,
+  capte les motifs de mouvement locaux) → embedding positionnel → blocs Transformer → tête linéaire.
+- Le modèle produit des logits `(ceil(T/4), C+1)` : **index 0 = blank CTC**, index 1..C = classes.
+- Perte `CTCLoss(blank=0, zero_infinity=True)`, décodage glouton (collapse des répétitions + suppression du blank).
+- L'export ONNX a un **axe temps dynamique** (`input` et `logits` en `[batch, time, …]`).
+- `ctc_labels.json` contient `type: "ctc"`, `blank_index: 0`, `window_frames` (320 = `max_frames`), `min_frames` (24).
+- Dans la démo web, le buffer de frames **grandit** jusqu'à 320 frames (~10 s) et le modèle décode
+  tout l'historique à chaque inférence. Les tokens candidats sont fusionnés par recouvrement et
+  un signe n'est ajouté à la phrase qu'après **3 décodages consécutifs identiques**
+  (`web/src/lib/ctc-decode.ts`, fonction `mergeTranscript`) — cela élimine les faux signes
+  décodés sur un signe encore en cours. Le bouton « Effacer la phrase » vide le buffer.
+
+## Résultats (dataset synthétique)
+
+| Modèle | Validation | Remarque |
+|---|---|---|
+| Isolé (`SignClassifier`) | **acc 1.000** (25 échantillons) | 5 classes, 120 échantillons |
+| Continu (`ContinuousSignClassifier` + CTC) | **phrase acc 0.975**, **gloss error rate 0.007** (40 phrases) | 160 phrases train / 40 val |
+| Décodage streaming simulé (confirmations ×3, 30 phrases longues) | **30/30 exactes** | buffer croissant + frames de repos |
+
+> Ces chiffres mesurent la validité du **pipeline** sur des données synthétiques ; ils ne
+> préjugent pas des performances sur de vrais signes LSF.
+
 ## Démo web
 
 Voir `web/README.md`. En résumé, depuis la racine :
 
 ```powershell
-# modèle de démo (synthétique)
+# modèle isolé de démo (synthétique)
 lsf synthetic --output data/synthetic
 lsf train --input data/synthetic --output web/public/models/sign_classifier.pt `
   --onnx web/public/models/sign_classifier.onnx --labels web/public/models/labels.json
+
+# modèle continu de démo (synthétique)
+lsf synthetic-continuous --output data/synthetic_continuous
+lsf train-ctc --input data/synthetic_continuous --output web/public/models/ctc_classifier.pt `
+  --onnx web/public/models/ctc_classifier.onnx --labels web/public/models/ctc_labels.json
 
 cd web
 npm install
 npm run dev        # http://localhost:5173
 ```
 
-La démo charge MediaPipe (wasm + modèle Holistic) et ONNX Runtime (wasm) depuis des CDN.
-Pour de vrais signes, remplacer `data/synthetic` par `data/processed`.
+La démo propose deux onglets : **Signe isolé** et **Phrases continues** (un onglet est désactivé
+si son modèle est absent). Elle charge MediaPipe (wasm + modèle Holistic) et ONNX Runtime (wasm)
+depuis des CDN. Pour de vrais signes, remplacer `data/synthetic*` par `data/processed` (et un
+dataset continu annoté en glosses pour `train-ctc`).
 
 ## Format des landmarks et features
 
@@ -172,13 +223,16 @@ lsf-recognition/
 │   ├── synthetic.py            # générateur de dataset synthétique
 │   ├── model.py                # SignClassifier (Transformer maison) + checkpoint
 │   ├── train.py                # entraînement, évaluation, matrice de confusion
-│   ├── export.py               # export ONNX + labels.json + vérification
-│   ├── predict.py              # inférence locale
-│   └── cli.py                  # commandes `lsf` (extract, vocab, synthetic, train, export, predict)
-├── tests/                      # 16 tests (normalisation, features, modèle, smoke train/export)
+│   ├── ctc_data.py             # chargement / split des phrases continues
+│   ├── ctc_model.py            # ContinuousSignClassifier + décodage glouton + checkpoint
+│   ├── ctc_train.py            # entraînement CTC, évaluation (phrase acc, gloss error rate)
+│   ├── export.py               # export ONNX isolé + CTC + labels.json + vérification
+│   ├── predict.py              # inférence locale (isolé + continu)
+│   └── cli.py                  # commandes `lsf` (extract, vocab, synthetic*, train*, export, predict*)
+├── tests/                      # 21 tests (normalisation, features, modèle, smoke train/export, CTC)
 └── web/                        # démo React + TypeScript + Vite
-    ├── src/App.tsx             # caméra, buffer, inférence, UI
-    └── src/lib/                # holistic, features, classifier, types
+    ├── src/App.tsx             # caméra, buffer, inférence, UI (modes isolé / continu)
+    └── src/lib/                # holistic, features, classifier, ctc, ctc-decode, types
 ```
 
 ## Tests
@@ -189,9 +243,9 @@ pytest
 
 ## Feuille de route
 
-- **Phase 2** : reconnaissance continue — corpus LSF continu (LSFB / collecte), pré-entraînement
-  DGS (PHOENIX-2014T), Transformer + CTC, décodage fenêtre glissante, couche glosses → français.
-- **Phase 3** : robustesse multi-signeurs, expressions non-manuelles (visage), quantization ONNX,
-  cas limites, split par signeur.
+- **Données réelles** : collecter/annoter de vraies vidéos LSF (isolées + phrases continues),
+  puis ré-entraîner les deux modèles ; pré-entraînement DGS (PHOENIX-2014T) et fine-tuning.
+- **Phase 3** : robustesse multi-signeurs, expressions non-manuelles (visage), couche de
+  réordonnancement glosses → français plus riche, quantization ONNX, cas limites, split par signeur.
 
 Voir le plan détaillé : `plan-reconnaissance-lsf.md`.

@@ -1,22 +1,47 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { HolisticLandmarker } from "@mediapipe/tasks-vision";
 import { loadClassifier, type SignClassifier } from "./lib/classifier";
+import { loadCtcModel, type CtcModel } from "./lib/ctc";
+import { mergeTranscript, type CtcMeta } from "./lib/ctc-decode";
 import { frameToFeatures, HAND_COUNT } from "./lib/features";
 import { createHolistic, toLandmarkFrame } from "./lib/holistic";
 import type { LandmarkFrame, ModelMeta, Prediction } from "./lib/types";
 
-const INFER_EVERY = 2;
+const INFER_EVERY = 2; // mode isolé
+const CTC_INFER_EVERY = 6; // mode continu (~5 inférences/s à 30 fps)
 const TOP_K = 3;
 
 type Status = "loading" | "ready" | "error";
+type Mode = "isolated" | "continuous";
+
+function pushFeature(buffer: Float32Array[], features: Float32Array, maxLen: number) {
+  buffer.push(features);
+  while (buffer.length > maxLen) buffer.shift();
+}
+
+function flattenFrames(frames: Float32Array[], dim: number): Float32Array {
+  const flat = new Float32Array(frames.length * dim);
+  frames.forEach((frame, index) => flat.set(frame, index * dim));
+  return flat;
+}
+
+async function fetchJson<T>(url: string): Promise<T | null> {
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok) return null;
+  return (await response.json()) as T;
+}
 
 export default function App() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const classifierRef = useRef<SignClassifier | null>(null);
+  const ctcModelRef = useRef<CtcModel | null>(null);
   const holisticRef = useRef<HolisticLandmarker | null>(null);
-  const metaRef = useRef<ModelMeta | null>(null);
+  const isoMetaRef = useRef<ModelMeta | null>(null);
+  const ctcMetaRef = useRef<CtcMeta | null>(null);
+  const modeRef = useRef<Mode>("isolated");
+
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
   const bufferRef = useRef<Float32Array[]>([]);
@@ -24,13 +49,20 @@ export default function App() {
   const frameCountRef = useRef(0);
   const lastVideoTimeRef = useRef(-1);
   const handsRef = useRef({ left: false, right: false });
+  const committedRef = useRef<string[]>([]);
+  const pendingRef = useRef<string[]>([]);
+  const pendingCountRef = useRef(0);
 
   const [status, setStatus] = useState<Status>("loading");
   const [error, setError] = useState<string | null>(null);
-  const [meta, setMeta] = useState<ModelMeta | null>(null);
+  const [isoMeta, setIsoMeta] = useState<ModelMeta | null>(null);
+  const [ctcMeta, setCtcMeta] = useState<CtcMeta | null>(null);
+  const [mode, setMode] = useState<Mode>("isolated");
   const [cameraOn, setCameraOn] = useState(false);
   const [predictions, setPredictions] = useState<Prediction[]>([]);
   const [hands, setHands] = useState({ left: false, right: false });
+  const [committed, setCommitted] = useState<string[]>([]);
+  const [windowSeq, setWindowSeq] = useState<string[]>([]);
 
   const drawOverlay = useCallback((frame: LandmarkFrame, width: number, height: number) => {
     const canvas = canvasRef.current;
@@ -57,32 +89,53 @@ export default function App() {
     drawPoints(frame.rightHand, "#f472b6", 3.5);
   }, []);
 
-  // Chargement des modèles (ONNX + MediaPipe) au montage.
+  // Chargement des modèles (isolé + continu) et de MediaPipe au montage.
   useEffect(() => {
     let cancelled = false;
 
     async function init() {
       try {
-        const response = await fetch("/models/labels.json", { cache: "no-store" });
-        if (!response.ok) {
+        const [loadedIsoMeta, loadedCtcMeta] = await Promise.all([
+          fetchJson<ModelMeta>("/models/labels.json"),
+          fetchJson<CtcMeta>("/models/ctc_labels.json"),
+        ]);
+        if (!loadedIsoMeta && !loadedCtcMeta) {
           throw new Error(
-            "Modèle introuvable dans web/public/models/. Générez-le avec `lsf synthetic` puis `lsf train ... --onnx web/public/models/sign_classifier.onnx --labels web/public/models/labels.json`.",
+            "Aucun modèle trouvé dans web/public/models/. Générez-en un avec `lsf train ... --onnx web/public/models/...` (voir web/README.md).",
           );
         }
-        const loadedMeta = (await response.json()) as ModelMeta;
-        const [classifier, holistic] = await Promise.all([
-          loadClassifier("/models/sign_classifier.onnx", loadedMeta),
+
+        const [holistic, classifier, ctcModel] = await Promise.all([
           createHolistic(),
+          loadedIsoMeta
+            ? loadClassifier("/models/sign_classifier.onnx", loadedIsoMeta)
+            : Promise.resolve(null),
+          loadedCtcMeta
+            ? loadCtcModel("/models/ctc_classifier.onnx", loadedCtcMeta)
+            : Promise.resolve(null),
         ]);
+
         if (cancelled) {
-          await classifier.dispose();
           holistic.close();
+          await classifier?.dispose();
+          await ctcModel?.dispose();
           return;
         }
-        classifierRef.current = classifier;
+
         holisticRef.current = holistic;
-        metaRef.current = loadedMeta;
-        setMeta(loadedMeta);
+        if (loadedIsoMeta && classifier) {
+          isoMetaRef.current = loadedIsoMeta;
+          classifierRef.current = classifier;
+          setIsoMeta(loadedIsoMeta);
+        }
+        if (loadedCtcMeta && ctcModel) {
+          ctcMetaRef.current = loadedCtcMeta;
+          ctcModelRef.current = ctcModel;
+          setCtcMeta(loadedCtcMeta);
+        }
+        const initialMode: Mode = loadedIsoMeta ? "isolated" : "continuous";
+        modeRef.current = initialMode;
+        setMode(initialMode);
         setStatus("ready");
       } catch (err) {
         if (!cancelled) {
@@ -99,24 +152,48 @@ export default function App() {
       streamRef.current?.getTracks().forEach((track) => track.stop());
       holisticRef.current?.close();
       void classifierRef.current?.dispose();
+      void ctcModelRef.current?.dispose();
     };
   }, []);
+
+  const resetStream = useCallback(() => {
+    bufferRef.current = [];
+    frameCountRef.current = 0;
+    lastVideoTimeRef.current = -1;
+    pendingRef.current = [];
+    pendingCountRef.current = 0;
+    committedRef.current = [];
+    setCommitted([]);
+    setWindowSeq([]);
+    setPredictions([]);
+  }, []);
+
+  const clearTranscript = useCallback(() => {
+    bufferRef.current = [];
+    frameCountRef.current = 0;
+    pendingRef.current = [];
+    pendingCountRef.current = 0;
+    committedRef.current = [];
+    setCommitted([]);
+    setWindowSeq([]);
+  }, []);
+
+  const changeMode = useCallback(
+    (next: Mode) => {
+      if (next === modeRef.current) return;
+      modeRef.current = next;
+      setMode(next);
+      resetStream();
+    },
+    [resetStream],
+  );
 
   const runLoop = useCallback(() => {
     const tick = () => {
       const video = videoRef.current;
       const holistic = holisticRef.current;
-      const classifier = classifierRef.current;
-      const currentMeta = metaRef.current;
 
-      if (
-        video &&
-        holistic &&
-        classifier &&
-        currentMeta &&
-        video.readyState >= 2 &&
-        video.videoWidth > 0
-      ) {
+      if (video && holistic && video.readyState >= 2 && video.videoWidth > 0) {
         // Une inférence MediaPipe par nouvelle frame vidéo.
         if (video.currentTime !== lastVideoTimeRef.current) {
           lastVideoTimeRef.current = video.currentTime;
@@ -136,29 +213,72 @@ export default function App() {
             setHands(nextHands);
           }
 
-          const features = frameToFeatures(frame, currentMeta.use_face);
-          const buffer = bufferRef.current;
-          buffer.push(features);
-          if (buffer.length > currentMeta.n_frames) buffer.shift();
-          frameCountRef.current += 1;
+          const currentMode = modeRef.current;
+          const metaIso = isoMetaRef.current;
+          const metaCtc = ctcMetaRef.current;
 
-          if (
-            buffer.length === currentMeta.n_frames &&
-            !busyRef.current &&
-            frameCountRef.current % INFER_EVERY === 0
-          ) {
-            busyRef.current = true;
-            const flat = new Float32Array(currentMeta.n_frames * currentMeta.input_dim);
-            buffer.forEach((frameFeatures, index) => {
-              flat.set(frameFeatures, index * currentMeta.input_dim);
-            });
-            classifier
-              .predict(flat)
-              .then((preds) => setPredictions(preds.slice(0, TOP_K)))
-              .catch((err) => console.error("Inférence", err))
-              .finally(() => {
-                busyRef.current = false;
-              });
+          if (currentMode === "isolated" && metaIso && classifierRef.current) {
+            const features = frameToFeatures(frame, metaIso.use_face);
+            pushFeature(bufferRef.current, features, metaIso.n_frames);
+            frameCountRef.current += 1;
+
+            if (
+              bufferRef.current.length === metaIso.n_frames &&
+              !busyRef.current &&
+              frameCountRef.current % INFER_EVERY === 0
+            ) {
+              busyRef.current = true;
+              const flat = flattenFrames(bufferRef.current, metaIso.input_dim);
+              classifierRef.current
+                .predict(flat)
+                .then((preds) => {
+                  if (modeRef.current === "isolated") setPredictions(preds.slice(0, TOP_K));
+                })
+                .catch((err) => console.error("Inférence", err))
+                .finally(() => {
+                  busyRef.current = false;
+                });
+            }
+          } else if (currentMode === "continuous" && metaCtc && ctcModelRef.current) {
+            const features = frameToFeatures(frame, metaCtc.use_face);
+            // Buffer croissant (pas de glissement) : on n'ajoute plus rien
+            // une fois la capacité max atteinte ; « Effacer la phrase » réinitialise.
+            if (bufferRef.current.length < metaCtc.window_frames) {
+              bufferRef.current.push(features);
+            }
+            frameCountRef.current += 1;
+            const frames = bufferRef.current.length;
+
+            if (
+              frames >= metaCtc.min_frames &&
+              !busyRef.current &&
+              frameCountRef.current % CTC_INFER_EVERY === 0
+            ) {
+              busyRef.current = true;
+              const flat = flattenFrames(bufferRef.current, metaCtc.input_dim);
+              ctcModelRef.current
+                .decode(flat, frames)
+                .then((seq) => {
+                  if (modeRef.current !== "continuous") return;
+                  setWindowSeq(seq);
+                  const merged = mergeTranscript(
+                    committedRef.current,
+                    pendingRef.current,
+                    pendingCountRef.current,
+                    seq,
+                  );
+                  pendingRef.current = merged.pending;
+                  pendingCountRef.current = merged.count;
+                  if (merged.appended.length > 0) {
+                    committedRef.current = merged.committed;
+                    setCommitted(merged.committed);
+                  }
+                })
+                .catch((err) => console.error("Décodage CTC", err))
+                .finally(() => {
+                  busyRef.current = false;
+                });
+            }
           }
         }
       }
@@ -169,7 +289,7 @@ export default function App() {
   }, [drawOverlay]);
 
   const startCamera = useCallback(async () => {
-    if (!videoRef.current || !holisticRef.current || !classifierRef.current) return;
+    if (!videoRef.current || !holisticRef.current) return;
     try {
       setError(null);
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -180,35 +300,32 @@ export default function App() {
       const video = videoRef.current;
       video.srcObject = stream;
       await video.play();
-      bufferRef.current = [];
-      frameCountRef.current = 0;
-      lastVideoTimeRef.current = -1;
-      setPredictions([]);
+      resetStream();
       setCameraOn(true);
       runLoop();
     } catch (err) {
       setError(`Caméra indisponible : ${err instanceof Error ? err.message : String(err)}`);
     }
-  }, [runLoop]);
+  }, [resetStream, runLoop]);
 
   const stopCamera = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
-    bufferRef.current = [];
     setCameraOn(false);
-    setPredictions([]);
-  }, []);
+    resetStream();
+  }, [resetStream]);
 
   const top = predictions[0];
   const confidence = top ? Math.round(top.prob * 100) : 0;
+  const activeMeta = mode === "isolated" ? isoMeta : ctcMeta;
 
   return (
     <div className="app">
       <header>
         <h1>LSF Recognition</h1>
         <p className="subtitle">
-          Démo temps réel — reconnaissance de signes isolés (caméra → landmarks → ONNX)
+          Démo temps réel — signes isolés et phrases continues (caméra → landmarks → ONNX)
         </p>
       </header>
 
@@ -260,41 +377,124 @@ export default function App() {
         </section>
 
         <section className="result-card">
-          <h2>Signe reconnu</h2>
-          {top ? (
+          <div className="mode-switch" role="tablist" aria-label="Mode de reconnaissance">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "isolated"}
+              className={`mode-button ${mode === "isolated" ? "active" : ""}`}
+              onClick={() => changeMode("isolated")}
+              disabled={!isoMeta}
+            >
+              Signe isolé
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "continuous"}
+              className={`mode-button ${mode === "continuous" ? "active" : ""}`}
+              onClick={() => changeMode("continuous")}
+              disabled={!ctcMeta}
+            >
+              Phrases continues
+            </button>
+          </div>
+
+          {mode === "isolated" ? (
             <>
-              <div className="gloss">{top.gloss}</div>
-              <div className="french">{top.fr}</div>
-              <div className="confidence">
-                <div className="confidence-bar">
-                  <span style={{ width: `${confidence}%` }} />
+              <h2>Signe reconnu</h2>
+              {top ? (
+                <>
+                  <div className="gloss">{top.gloss}</div>
+                  <div className="french">{top.fr}</div>
+                  <div className="confidence">
+                    <div className="confidence-bar">
+                      <span style={{ width: `${confidence}%` }} />
+                    </div>
+                    <span className="confidence-value">{confidence} %</span>
+                  </div>
+                </>
+              ) : (
+                <p className="placeholder-text">
+                  {cameraOn ? "Signez devant la caméra…" : "Activez la caméra puis signez."}
+                </p>
+              )}
+
+              {predictions.length > 0 && (
+                <div className="top-list">
+                  <h3>Top {predictions.length}</h3>
+                  {predictions.map((prediction) => (
+                    <div className="top-row" key={prediction.gloss}>
+                      <span className="top-gloss">{prediction.gloss}</span>
+                      <span className="top-prob">
+                        {(prediction.prob * 100).toFixed(1)} %
+                      </span>
+                    </div>
+                  ))}
                 </div>
-                <span className="confidence-value">{confidence} %</span>
-              </div>
+              )}
             </>
           ) : (
-            <p className="placeholder-text">
-              {cameraOn ? "Signez devant la caméra…" : "Activez la caméra puis signez."}
-            </p>
-          )}
+            <>
+              <h2>Phrase reconnue</h2>
+              {committed.length > 0 ? (
+                <>
+                  <div className="phrase">
+                    {committed.map((g, i) => (
+                      <span key={`${g}-${i}`}>
+                        {ctcMeta?.gloss_fr[g] ?? g.toLowerCase()}
+                        {i < committed.length - 1 ? " " : ""}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="gloss-chips">
+                    {committed.map((g, i) => (
+                      <span className="gloss-chip" key={`${g}-${i}`}>
+                        {g}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <p className="placeholder-text">
+                  {cameraOn
+                    ? "Signez une phrase (2 à 4 signes)…"
+                    : "Activez la caméra puis signez une phrase."}
+                </p>
+              )}
 
-          {predictions.length > 0 && (
-            <div className="top-list">
-              <h3>Top {predictions.length}</h3>
-              {predictions.map((prediction) => (
-                <div className="top-row" key={prediction.gloss}>
-                  <span className="top-gloss">{prediction.gloss}</span>
-                  <span className="top-prob">{(prediction.prob * 100).toFixed(1)} %</span>
+              {windowSeq.length > 0 && (
+                <div className="window-decode">
+                  <h3>Décodage courant</h3>
+                  <div className="window-tokens">{windowSeq.join(" · ")}</div>
                 </div>
-              ))}
-            </div>
+              )}
+
+              <p className="hint">
+                Les signes sont ajoutés après confirmation. Environ 10 s maximum par phrase
+                (buffer de {ctcMeta?.window_frames ?? 0} frames) — effacez pour recommencer.
+              </p>
+
+              <button
+                type="button"
+                className="secondary small"
+                onClick={clearTranscript}
+                disabled={committed.length === 0 && windowSeq.length === 0}
+              >
+                Effacer la phrase
+              </button>
+            </>
           )}
 
-          {meta && (
+          {activeMeta && (
             <footer className="meta">
-              <span>{meta.classes.length} classes</span>
-              <span>{meta.n_frames} frames</span>
-              <span>{meta.input_dim} features</span>
+              <span>{activeMeta.classes.length} classes</span>
+              <span>
+                {mode === "isolated"
+                  ? `${isoMeta?.n_frames} frames`
+                  : `${ctcMeta?.window_frames} frames max`}
+              </span>
+              <span>{activeMeta.input_dim} features</span>
             </footer>
           )}
         </section>

@@ -283,3 +283,93 @@ button:disabled {
   border-radius: 6px;
   background: rgba(148, 163, 184, 0.08);
 }
+
+/* --- Mode continu --- */
+.mode-switch {
+  display: flex;
+  gap: 0.3rem;
+  margin-bottom: 1.1rem;
+  padding: 0.25rem;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.mode-button {
+  flex: 1;
+  padding: 0.45rem 0.55rem;
+  font-size: 0.8rem;
+  border-radius: 8px;
+  background: transparent;
+  color: #94a3b8;
+  border: 1px solid transparent;
+}
+
+.mode-button.active {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #e0f2fe;
+}
+
+.mode-button:disabled {
+  opacity: 0.4;
+}
+
+.phrase {
+  font-size: 1.55rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #f8fafc;
+  word-break: break-word;
+}
+
+.gloss-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.9rem;
+}
+
+.gloss-chip {
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0.3rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(129, 140, 248, 0.18);
+  border: 1px solid rgba(129, 140, 248, 0.35);
+  color: #c7d2fe;
+}
+
+.window-decode {
+  margin-top: 1.2rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.window-decode h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.window-tokens {
+  font-size: 0.92rem;
+  color: #94a3b8;
+  min-height: 1.3rem;
+}
+
+button.small {
+  margin-top: 0.6rem;
+  padding: 0.45rem 0.8rem;
+  font-size: 0.8rem;
+}
+
+.hint {
+  margin: 1rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: #64748b;
+}
