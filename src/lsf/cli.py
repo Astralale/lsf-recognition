@@ -124,6 +124,79 @@ def cmd_vocab(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_synthetic(args: argparse.Namespace) -> int:
+    from .synthetic import SYNTHETIC_SIGNS, generate_synthetic_dataset
+
+    signs = tuple(args.signs.split(",")) if args.signs else SYNTHETIC_SIGNS
+    rows = generate_synthetic_dataset(
+        args.output,
+        signs=signs,
+        samples_per_sign=args.samples,
+        seed=args.seed,
+    )
+    print(f"{len(rows)} échantillons synthétiques écrits dans {args.output}")
+    return 0
+
+
+def cmd_train(args: argparse.Namespace) -> int:
+    from .export import export_onnx
+    from .train import TrainConfig, train_model
+
+    config = TrainConfig(
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        lr=args.lr,
+        weight_decay=args.weight_decay,
+        n_frames=args.n_frames,
+        d_model=args.d_model,
+        n_heads=args.n_heads,
+        n_layers=args.n_layers,
+        dim_feedforward=args.dim_feedforward,
+        dropout=args.dropout,
+        val_fraction=args.val_fraction,
+        seed=args.seed,
+        noise_std=args.noise_std,
+        use_face=args.use_face,
+    )
+
+    result = train_model(args.input, config, args.output)
+    print(f"\nCheckpoint : {result['checkpoint']}")
+    print(f"Classes    : {len(result['classes'])} — {', '.join(result['classes'])}")
+    print(f"Train/Val  : {result['n_train']}/{result['n_val']} échantillons")
+    print(f"Train acc  : {result['train_acc']:.3f}")
+    if result["final_val_acc"] is not None:
+        print(f"Val acc    : {result['final_val_acc']:.3f}")
+
+    summary_path = Path(args.output).with_suffix(".metrics.json")
+    summary_path.parent.mkdir(parents=True, exist_ok=True)
+    summary_path.write_text(
+        json.dumps({k: v for k, v in result.items() if k != "history"}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    if args.onnx:
+        export_onnx(args.output, args.onnx, args.labels)
+        print(f"ONNX exporté : {args.onnx}")
+    return 0
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    from .export import export_onnx
+
+    onnx_path = export_onnx(args.checkpoint, args.onnx, args.labels)
+    print(f"ONNX exporté : {onnx_path}")
+    return 0
+
+
+def cmd_predict(args: argparse.Namespace) -> int:
+    from .predict import predict_npz
+
+    results = predict_npz(args.checkpoint, args.input, top_k=args.top_k)
+    for gloss, fr, prob in results:
+        print(f"{gloss:<20} {prob:6.2%}  {fr}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="lsf",
@@ -131,6 +204,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
+    # --- extract ---
     p_ext = sub.add_parser(
         "extract",
         help="Extrait les landmarks MediaPipe des vidéos brutes (structure <GLOSS>/*.mp4).",
@@ -143,7 +217,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--model", default="models/holistic_landmarker.task", help="Chemin du modèle .task."
     )
     p_ext.add_argument(
-        "--face", action="store_true", help="Inclure les 468 landmarks du visage."
+        "--face", action="store_true", help="Inclure les landmarks du visage."
     )
     p_ext.add_argument(
         "--max-frames", type=int, default=None, help="Limiter le nombre de frames par vidéo."
@@ -153,10 +227,59 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_ext.set_defaults(func=cmd_extract)
 
+    # --- vocab ---
     p_voc = sub.add_parser("vocab", help="Affiche le vocabulaire de référence.")
     p_voc.add_argument("--path", default=None, help="Chemin d'un vocabulaire YAML alternatif.")
     p_voc.add_argument("--json", action="store_true", help="Sortie JSON.")
     p_voc.set_defaults(func=cmd_vocab)
+
+    # --- synthetic ---
+    p_syn = sub.add_parser(
+        "synthetic", help="Génère un dataset synthétique de landmarks (validation du pipeline)."
+    )
+    p_syn.add_argument("--output", default="data/synthetic", help="Dossier de sortie.")
+    p_syn.add_argument("--signs", default=None, help="Glosses séparées par des virgules.")
+    p_syn.add_argument("--samples", type=int, default=12, help="Échantillons par signe.")
+    p_syn.add_argument("--seed", type=int, default=0)
+    p_syn.set_defaults(func=cmd_synthetic)
+
+    # --- train ---
+    p_tr = sub.add_parser("train", help="Entraîne le classifieur de signes isolés.")
+    p_tr.add_argument("--input", default="data/processed", help="Dossier traité (manifest.jsonl).")
+    p_tr.add_argument(
+        "--output", default="models/sign_classifier.pt", help="Chemin du checkpoint PyTorch."
+    )
+    p_tr.add_argument("--onnx", default=None, help="Exporter aussi en ONNX vers ce chemin.")
+    p_tr.add_argument("--labels", default=None, help="Chemin du labels.json (défaut : à côté de l'ONNX).")
+    p_tr.add_argument("--use-face", action="store_true", help="Utiliser les landmarks du visage.")
+    p_tr.add_argument("--epochs", type=int, default=30)
+    p_tr.add_argument("--batch-size", type=int, default=16)
+    p_tr.add_argument("--lr", type=float, default=1e-3)
+    p_tr.add_argument("--weight-decay", type=float, default=1e-4)
+    p_tr.add_argument("--n-frames", type=int, default=32)
+    p_tr.add_argument("--d-model", type=int, default=128)
+    p_tr.add_argument("--n-heads", type=int, default=4)
+    p_tr.add_argument("--n-layers", type=int, default=2)
+    p_tr.add_argument("--dim-feedforward", type=int, default=256)
+    p_tr.add_argument("--dropout", type=float, default=0.1)
+    p_tr.add_argument("--val-fraction", type=float, default=0.2)
+    p_tr.add_argument("--seed", type=int, default=42)
+    p_tr.add_argument("--noise-std", type=float, default=0.01)
+    p_tr.set_defaults(func=cmd_train)
+
+    # --- export ---
+    p_ex = sub.add_parser("export", help="Exporte un checkpoint PyTorch en ONNX.")
+    p_ex.add_argument("--checkpoint", default="models/sign_classifier.pt")
+    p_ex.add_argument("--onnx", default="models/sign_classifier.onnx")
+    p_ex.add_argument("--labels", default=None)
+    p_ex.set_defaults(func=cmd_export)
+
+    # --- predict ---
+    p_pr = sub.add_parser("predict", help="Prédit le signe d'un fichier .npz de landmarks.")
+    p_pr.add_argument("--checkpoint", default="models/sign_classifier.pt")
+    p_pr.add_argument("--input", required=True, help="Fichier .npz de landmarks.")
+    p_pr.add_argument("--top-k", type=int, default=5)
+    p_pr.set_defaults(func=cmd_predict)
 
     return parser
 
