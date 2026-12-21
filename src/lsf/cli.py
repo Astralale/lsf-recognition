@@ -203,6 +203,28 @@ def cmd_train_ctc(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_import(args: argparse.Namespace) -> int:
+    from .collect import import_collected_clips
+
+    result = import_collected_clips(
+        args.input,
+        isolated_output=args.isolated_output,
+        continuous_output=args.continuous_output,
+    )
+    msg = (
+        f"{result['isolated']} signe(s) isolé(s) et {result['continuous']} phrase(s) "
+        f"continue(s) importés"
+    )
+    if result["skipped"]:
+        msg += f" — {result['skipped']} fichier(s) ignoré(s)"
+    print(msg)
+    if result["isolated"]:
+        print(f"  -> {Path(args.isolated_output) / 'manifest.jsonl'}")
+    if result["continuous"]:
+        print(f"  -> {Path(args.continuous_output) / 'manifest.jsonl'}")
+    return 0
+
+
 def cmd_export_ctc(args: argparse.Namespace) -> int:
     from .export import export_ctc_onnx
 
@@ -324,6 +346,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_syn.add_argument("--samples", type=int, default=12, help="Échantillons par signe.")
     p_syn.add_argument("--seed", type=int, default=0)
     p_syn.set_defaults(func=cmd_synthetic)
+
+    # --- import ---
+    p_imp = sub.add_parser(
+        "import",
+        help="Importe les clips JSON collectés dans le navigateur vers les datasets isolé / continu.",
+    )
+    p_imp.add_argument("--input", default="data/collected", help="Dossier des clips JSON téléchargés.")
+    p_imp.add_argument(
+        "--isolated-output", default="data/processed", help="Dataset isolé (manifest avec gloss)."
+    )
+    p_imp.add_argument(
+        "--continuous-output", default="data/continuous", help="Dataset continu (manifest avec glosses)."
+    )
+    p_imp.set_defaults(func=cmd_import)
 
     # --- synthetic-continuous ---
     p_syc = sub.add_parser(
