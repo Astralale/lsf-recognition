@@ -180,6 +180,7 @@ def cmd_train_ctc(args: argparse.Namespace) -> int:
         noise_std=args.noise_std,
         use_face=args.use_face,
         eval_every=args.eval_every,
+        val_by_signer=args.val_by_signer,
     )
 
     result = train_ctc(args.input, config, args.output)
@@ -231,6 +232,28 @@ def cmd_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_import_lsfb(args: argparse.Namespace) -> int:
+    from .lsfb import convert_lsfb
+    from .vocabulary import gloss_to_french
+
+    result = convert_lsfb(
+        args.input,
+        set(gloss_to_french()),
+        isolated_output=args.isolated_output,
+        continuous_output=args.continuous_output,
+        min_count=args.min_count,
+        max_per_gloss=args.max_per_gloss,
+        max_gap_ms=args.max_gap_ms,
+    )
+    print(
+        f"{result['recordings']} enregistrements, {result['signers']} signeurs (LSFB, CC BY-NC-SA 4.0)\n"
+        f"  isolé   : {result['isolated']} clips, {result['isolated_glosses']} glosses -> {args.isolated_output}\n"
+        f"  continu : {result['continuous']} phrases, {result['continuous_glosses']} glosses -> {args.continuous_output}\n"
+        f"  {result['skipped']} extrait(s) écarté(s) (durée)"
+    )
+    return 0
+
+
 def cmd_export_ctc(args: argparse.Namespace) -> int:
     from .export import export_ctc_onnx
 
@@ -271,6 +294,7 @@ def cmd_train(args: argparse.Namespace) -> int:
         trim=not args.no_trim,
         min_samples=args.min_samples,
         min_hand_presence=args.min_hand_presence,
+        val_by_signer=args.val_by_signer,
     )
 
     result = train_model(args.input, config, args.output)
@@ -371,6 +395,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_imp.set_defaults(func=cmd_import)
 
+    # --- import-lsfb ---
+    p_lsfb = sub.add_parser(
+        "import-lsfb",
+        help="Convertit LSFB-CONT (Belgique, CC BY-NC-SA) en datasets isolé / continu séparés.",
+    )
+    p_lsfb.add_argument("--input", default="data/external/lsfb-cont")
+    p_lsfb.add_argument("--isolated-output", default="data/processed_nc")
+    p_lsfb.add_argument("--continuous-output", default="data/continuous_nc")
+    p_lsfb.add_argument(
+        "--min-count", type=int, default=50, help="Occurrences minimales d'une glose des phrases."
+    )
+    p_lsfb.add_argument("--max-per-gloss", type=int, default=60, help="Clips isolés max par glose.")
+    p_lsfb.add_argument("--max-gap-ms", type=int, default=500, help="Pause maximale entre deux signes.")
+    p_lsfb.set_defaults(func=cmd_import_lsfb)
+
     # --- synthetic-continuous ---
     p_syc = sub.add_parser(
         "synthetic-continuous",
@@ -411,6 +450,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_ctc.add_argument("--seed", type=int, default=42)
     p_ctc.add_argument("--noise-std", type=float, default=0.0)
     p_ctc.add_argument("--eval-every", type=int, default=5, help="Évaluer la validation tous les N epochs.")
+    p_ctc.add_argument(
+        "--val-by-signer", action="store_true",
+        help="Valider sur des signeurs absents de l'entraînement (champ signer du manifest).",
+    )
     p_ctc.set_defaults(func=cmd_train_ctc)
 
     # --- export-ctc ---
@@ -464,6 +507,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-trim",
         action="store_true",
         help="Ne pas recadrer les clips sur les frames où une main est détectée.",
+    )
+    p_tr.add_argument(
+        "--val-by-signer", action="store_true",
+        help="Valider sur des signeurs absents de l'entraînement (champ signer du manifest).",
     )
     p_tr.set_defaults(func=cmd_train)
 

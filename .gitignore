@@ -19,6 +19,10 @@ data/synthetic/
 data/synthetic_continuous/
 data/collected/
 data/continuous/
+# Données sous licence non commerciale (NC) : jamais versionnées, gardées à part
+data/external/
+data/*_nc/
+models_nc/
 models/*
 !models/.gitkeep
 

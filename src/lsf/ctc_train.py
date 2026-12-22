@@ -17,6 +17,7 @@ from .ctc_model import (
     greedy_decode_logits,
     save_ctc_checkpoint,
 )
+from .dataset import split_by_signer
 from .features import feature_layout
 from .vocabulary import gloss_to_french
 
@@ -39,6 +40,7 @@ class CtcTrainConfig:
     use_face: bool = False
     blank_index: int = 0
     eval_every: int = 5
+    val_by_signer: bool = False
 
 
 class ContinuousDataset(Dataset):
@@ -165,9 +167,8 @@ def train_ctc(
                 f"{sample.id} fait {sample.features.shape[0]} frames > max_frames={config.max_frames}"
             )
 
-    train_samples, val_samples = split_continuous_samples(
-        samples, config.val_fraction, config.seed
-    )
+    split = split_by_signer if config.val_by_signer else split_continuous_samples
+    train_samples, val_samples = split(samples, config.val_fraction, config.seed)
     if not train_samples:
         raise ValueError("Jeu d'entraînement vide.")
 

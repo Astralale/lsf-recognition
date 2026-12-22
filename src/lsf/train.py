@@ -11,7 +11,7 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
-from .dataset import Sample, filter_min_samples, load_samples, split_samples
+from .dataset import Sample, filter_min_samples, load_samples, split_by_signer, split_samples
 from .features import feature_layout, resample_features
 from .model import SignClassifier, save_checkpoint
 from .vocabulary import gloss_to_french
@@ -37,6 +37,7 @@ class TrainConfig:
     trim: bool = True
     min_samples: int = 1
     min_hand_presence: float = 0.0
+    val_by_signer: bool = False
 
 
 class SignDataset(Dataset):
@@ -137,7 +138,8 @@ def train_model(
                 f"{sample.features.shape[1]} != {input_dim}"
             )
 
-    train_samples, val_samples = split_samples(samples, config.val_fraction, config.seed)
+    split = split_by_signer if config.val_by_signer else split_samples
+    train_samples, val_samples = split(samples, config.val_fraction, config.seed)
     if not train_samples:
         raise ValueError("Jeu d'entraînement vide.")
     if not any(s.gloss == v.gloss for s in train_samples for v in val_samples):

@@ -19,6 +19,7 @@ class ContinuousSample:
     id: str
     glosses: list[str]
     features: np.ndarray  # (T, D)
+    signer: str = ""  # vide si inconnu
 
 
 def load_continuous_manifest(data_dir: str | Path) -> list[dict]:
@@ -53,6 +54,7 @@ def load_continuous_samples(
                 id=row["id"],
                 glosses=[str(g) for g in row["glosses"]],
                 features=features,
+                signer=str(row.get("signer") or ""),
             )
         )
     return samples

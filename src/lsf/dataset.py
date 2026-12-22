@@ -19,6 +19,7 @@ class Sample:
     id: str
     gloss: str
     features: np.ndarray  # (T, D)
+    signer: str = ""  # vide si inconnu
 
 
 def load_manifest(processed_dir: str | Path) -> list[dict]:
@@ -61,7 +62,14 @@ def load_samples(
         features = sequence_to_features(seq, use_face=use_face)
         if trim:
             features = trim_to_active(features)
-        samples.append(Sample(id=row["id"], gloss=row["gloss"], features=features))
+        samples.append(
+            Sample(
+                id=row["id"],
+                gloss=row["gloss"],
+                features=features,
+                signer=str(row.get("signer") or ""),
+            )
+        )
     return samples
 
 
@@ -73,6 +81,32 @@ def filter_min_samples(samples: list[Sample], min_samples: int) -> list[Sample]:
     for sample in samples:
         counts[sample.gloss] = counts.get(sample.gloss, 0) + 1
     return [s for s in samples if counts[s.gloss] >= min_samples]
+
+
+def split_by_signer(samples: list, val_fraction: float = 0.2, seed: int = 42) -> tuple[list, list]:
+    """Découpe en ``(train, val)`` sans signeur commun (isolé ou continu).
+
+    Des signeurs tirés au hasard vont en validation jusqu'à atteindre
+    ``val_fraction`` des échantillons.
+    """
+    if not 0.0 < val_fraction < 1.0:
+        raise ValueError("val_fraction doit être dans ]0, 1[")
+    if any(not s.signer for s in samples):
+        raise ValueError("Découpage par signeur : champ 'signer' absent du manifest.")
+    signers = sorted({s.signer for s in samples})
+    if len(signers) < 2:
+        raise ValueError("Découpage par signeur : il faut au moins 2 signeurs.")
+    rng = np.random.default_rng(seed)
+    held_out: set[str] = set()
+    n_val = 0
+    for i in rng.permutation(len(signers))[:-1]:
+        if n_val >= val_fraction * len(samples):
+            break
+        held_out.add(signers[int(i)])
+        n_val += sum(s.signer == signers[int(i)] for s in samples)
+    train = [s for s in samples if s.signer not in held_out]
+    val = [s for s in samples if s.signer in held_out]
+    return train, val
 
 
 def split_samples(
