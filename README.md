@@ -190,6 +190,13 @@ lsf train --input data/processed ... --min-samples 2 --min-hand-presence 0.15
   présentes, celles de `vocabulary.yaml` et les nouvelles glosses à ≥ 2 signeurs :
   **134 glosses, 261 vidéos**. 12 glosses du vocabulaire n'ont aucune vidéo libre
   (AIMER, AMI, ARGENT, AVOIR, DONNER, ETRE, FAIRE, PARLER, SAVOIR, TRAVAIL, VOIR, VOULOIR).
+- Résultats après extension (même config que ci-dessus + `--min-samples 2 --min-hand-presence 0.15`,
+  4 clips écartés car mains < 15 %) :
+  - 86 glosses validables (209 clips) : top-1 0.081, top-5 0.209 — la plupart des nouvelles
+    glosses n'ont que 2 vidéos (1 en entraînement), insuffisant ;
+  - 36 glosses d'origine (+5 vidéos) : top-1 0.278 / top-5 0.667 (seed 42), mais moyenne sur
+    3 autres seeds 0.250 / 0.556 contre 0.241 / 0.546 pour les 103 vidéos d'origine : gain
+    non significatif. Le modèle de la démo web n'a donc pas été remplacé.
 - `--min-samples 2` ignore les glosses à une seule vidéo (non validables) ;
   `--min-hand-presence 0.15` écarte les clips où les mains sont trop peu détectées.
 - Wikimedia limite fortement le débit des clients anonymes (HTTP 429) : pour fournir un
