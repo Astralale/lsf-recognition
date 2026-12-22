@@ -269,6 +269,8 @@ def cmd_train(args: argparse.Namespace) -> int:
         use_face=args.use_face,
         label_smoothing=args.label_smoothing,
         trim=not args.no_trim,
+        min_samples=args.min_samples,
+        min_hand_presence=args.min_hand_presence,
     )
 
     result = train_model(args.input, config, args.output)
@@ -449,6 +451,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_tr.add_argument("--seed", type=int, default=42)
     p_tr.add_argument("--noise-std", type=float, default=0.01)
     p_tr.add_argument("--label-smoothing", type=float, default=0.0)
+    p_tr.add_argument(
+        "--min-samples", type=int, default=1,
+        help="Ignorer les glosses ayant moins de N échantillons (défaut : 1 = toutes).",
+    )
+    p_tr.add_argument(
+        "--min-hand-presence", type=float, default=0.0,
+        help="Écarter les clips dont la meilleure main est détectée sur moins de cette "
+        "fraction de frames (ex. 0.15 ; défaut : 0 = tout garder).",
+    )
     p_tr.add_argument(
         "--no-trim",
         action="store_true",

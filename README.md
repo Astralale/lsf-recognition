@@ -175,6 +175,29 @@ vidéo de validation par classe, généralement d'un signeur/source différent) 
 > continu LSF ouvert ; le modèle isolé de la démo web, lui, est entraîné sur les vidéos
 > réelles ci-dessus.
 
+## Compléter le dataset réel (Wikimedia Commons)
+
+```powershell
+python scripts/discover_lsf_commons.py      # inventaire → data/commons_inventory.json
+python scripts/build_real_sources.py        # complète config/real_sources.json (+ real_labels.yaml)
+python scripts/fetch_lsf_dataset.py --delay 8 --retries 6 --backoff 30   # télécharge + crédits
+lsf extract --input data/raw --output data/processed
+lsf train --input data/processed ... --min-samples 2 --min-hand-presence 0.15
+```
+
+- Inventaire Commons (déc. 2026) : **885 vidéos LSF sous licence libre, 772 mots**, mais
+  577 mots n'ont qu'un seul signeur (5 au maximum). La sélection retient les glosses déjà
+  présentes, celles de `vocabulary.yaml` et les nouvelles glosses à ≥ 2 signeurs :
+  **134 glosses, 261 vidéos**. 12 glosses du vocabulaire n'ont aucune vidéo libre
+  (AIMER, AMI, ARGENT, AVOIR, DONNER, ETRE, FAIRE, PARLER, SAVOIR, TRAVAIL, VOIR, VOULOIR).
+- `--min-samples 2` ignore les glosses à une seule vidéo (non validables) ;
+  `--min-hand-presence 0.15` écarte les clips où les mains sont trop peu détectées.
+- Wikimedia limite fortement le débit des clients anonymes (HTTP 429) : pour fournir un
+  contact, définir la variable d'environnement `LSF_USER_AGENT`.
+- Aucun corpus continu LSF sous licence libre (sans clause NC) n'a été trouvé
+  (Dicta-Sign-LSF-v2, Mediapi-RGB, Rosetta-LSF, LSFB : CC BY-NC*) : les phrases continues
+  réelles passent par l'onglet **Collecte** de la démo web.
+
 ## Démo web
 
 Voir `web/README.md`. En résumé, depuis la racine :

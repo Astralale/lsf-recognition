@@ -38,22 +38,41 @@ def load_samples(
     processed_dir: str | Path,
     use_face: bool = False,
     trim: bool = True,
+    min_hand_presence: float = 0.0,
 ) -> list[Sample]:
     """Charge chaque échantillon du manifest et calcule ses features ``(T, D)``.
 
     Args:
         trim: recadrer sur la partie active (mains détectées) pour retirer les
             plages de repos en début/fin de clip.
+        min_hand_presence: écarter les clips dont la meilleure main est
+            détectée sur moins de cette fraction de frames (champ ``presence``
+            du manifest ; 0 = tout garder).
     """
     processed_dir = Path(processed_dir)
     samples: list[Sample] = []
     for row in load_manifest(processed_dir):
+        if min_hand_presence > 0:
+            presence = row.get("presence") or {}
+            hands = max(presence.get("left_hand", 1.0), presence.get("right_hand", 1.0))
+            if hands < min_hand_presence:
+                continue
         seq = LandmarkSequence.load(processed_dir / row["landmarks"])
         features = sequence_to_features(seq, use_face=use_face)
         if trim:
             features = trim_to_active(features)
         samples.append(Sample(id=row["id"], gloss=row["gloss"], features=features))
     return samples
+
+
+def filter_min_samples(samples: list[Sample], min_samples: int) -> list[Sample]:
+    """Garde uniquement les glosses ayant au moins ``min_samples`` échantillons."""
+    if min_samples <= 1:
+        return list(samples)
+    counts: dict[str, int] = {}
+    for sample in samples:
+        counts[sample.gloss] = counts.get(sample.gloss, 0) + 1
+    return [s for s in samples if counts[s.gloss] >= min_samples]
 
 
 def split_samples(

@@ -1,6 +1,6 @@
 """Télécharge le dataset de vidéos LSF réelles (Wikimedia Commons).
 
-Lit la sélection curatée ``config/real_sources.json`` (36 signes, 103 vidéos),
+Lit la sélection curatée ``config/real_sources.json`` (134 signes, 261 vidéos),
 télécharge chaque vidéo dans ``data/raw/<GLOSS>/`` avec un débit limité
 (Wikimedia renvoie HTTP 429 si les requêtes sont trop rapides), puis écrit :
 
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -29,7 +30,12 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SOURCES = ROOT / "config" / "real_sources.json"
 DEFAULT_OUTPUT = ROOT / "data" / "raw"
 DEFAULT_CREDITS = ROOT / "docs" / "CREDITS_LSF_WIKIMEDIA.md"
-USER_AGENT = "lsf-recognition-dev/0.1 (https://github.com/Astralale/lsf-recognition; contact: benzekkitalal@gmail.com)"
+# User-Agent générique par défaut ; pour fournir un contact à Wikimedia,
+# définir la variable d'environnement LSF_USER_AGENT.
+USER_AGENT = os.environ.get(
+    "LSF_USER_AGENT",
+    "lsf-recognition-dataset/0.2 (open-data research; python-urllib)",
+)
 
 
 def download(url: str, dest: Path, *, retries: int = 4, backoff: float = 8.0) -> int:
@@ -114,6 +120,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--delay", type=float, default=2.0, help="Pause (s) entre deux téléchargements.")
     parser.add_argument("--skip-existing", action="store_true", default=True)
     parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument("--retries", type=int, default=4, help="Tentatives par vidéo (HTTP 429…).")
+    parser.add_argument("--backoff", type=float, default=8.0, help="Attente (s) × n° de tentative après un échec.")
     parser.add_argument("--limit", type=int, default=None, help="Limiter le nombre de vidéos (debug).")
     args = parser.parse_args(argv)
 
@@ -131,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         print(f"[{index:3d}/{len(samples)}] {sample['gloss']:<14} {sample['filename']} ({sample['license']})", flush=True)
         try:
-            size = download(sample["url"], dest)
+            size = download(sample["url"], dest, retries=args.retries, backoff=args.backoff)
             downloaded += 1
             print(f"          -> {size / 1024:.0f} Ko", flush=True)
         except Exception as exc:  # noqa: BLE001

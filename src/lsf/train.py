@@ -11,7 +11,7 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
-from .dataset import Sample, load_samples, split_samples
+from .dataset import Sample, filter_min_samples, load_samples, split_samples
 from .features import feature_layout, resample_features
 from .model import SignClassifier, save_checkpoint
 from .vocabulary import gloss_to_french
@@ -35,6 +35,8 @@ class TrainConfig:
     label_smoothing: float = 0.0
     use_face: bool = False
     trim: bool = True
+    min_samples: int = 1
+    min_hand_presence: float = 0.0
 
 
 class SignDataset(Dataset):
@@ -112,7 +114,13 @@ def train_model(
     np.random.seed(config.seed)
     torch.manual_seed(config.seed)
 
-    samples = load_samples(processed_dir, use_face=config.use_face, trim=config.trim)
+    samples = load_samples(
+        processed_dir,
+        use_face=config.use_face,
+        trim=config.trim,
+        min_hand_presence=config.min_hand_presence,
+    )
+    samples = filter_min_samples(samples, config.min_samples)
     if not samples:
         raise ValueError("Aucun échantillon dans le manifest.")
 
