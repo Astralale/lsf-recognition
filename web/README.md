@@ -10,7 +10,7 @@ Trois onglets :
 
 | Onglet | Modèle | Comportement |
 |---|---|---|
-| **Signe isolé** | `sign_classifier.onnx` + `labels.json` | buffer de `n_frames` (32) → softmax → top-3 avec confiance |
+| **Signe isolé** | `sign_classifier.onnx` + `labels.json` | buffer de 64 frames (~2 s) → recadrage, alignement, ré-échantillonnage à `n_frames` (32) → softmax → top-3 avec confiance |
 | **Phrases** | `ctc_classifier.onnx` + `ctc_labels.json` | buffer croissant (max 320 frames ≈ 10 s) → décodage CTC glouton de tout l'historique → transcription stable (3 décodages identiques) |
 | **Collecte** | aucun (MediaPipe seul) | enregistre un signe ou une phrase, capture les landmarks par frame, exporte un **clip JSON** téléchargeable |
 
@@ -101,6 +101,7 @@ npm run preview
 | `src/App.tsx` | caméra, boucle vidéo, buffers, inférence, collecte, bascule des trois modes, UI |
 | `src/lib/holistic.ts` | création du `HolisticLandmarker` + conversion du résultat |
 | `src/lib/features.ts` | normalisation épaules + vecteur de features (miroir de `lsf/features.py`) |
+| `src/lib/preprocess.ts` | recadrage, alignement (`harmonized` dans `labels.json`) et ré-échantillonnage, miroir de `lsf/features.py` |
 | `src/lib/classifier.ts` | ONNX Runtime Web + softmax (mode isolé) |
 | `src/lib/ctc.ts` | session ONNX Runtime Web pour le modèle CTC (axe temps dynamique, sous-échantillonnage ×4) |
 | `src/lib/ctc-decode.ts` | décodage CTC glouton + fusion stable de transcription (3 confirmations, pur, testable) |

@@ -5,6 +5,7 @@ import { loadCtcModel, type CtcModel } from "./lib/ctc";
 import { mergeTranscript, type CtcMeta } from "./lib/ctc-decode";
 import { frameToFeatures, HAND_COUNT } from "./lib/features";
 import { createHolistic, toLandmarkFrame } from "./lib/holistic";
+import { hasHand, prepareWindow } from "./lib/preprocess";
 import type {
   CollectFrame,
   CollectedClip,
@@ -16,6 +17,8 @@ import type {
 } from "./lib/types";
 
 const INFER_EVERY = 2; // mode isolé
+const ISO_WINDOW = 64; // ~2 s : assez pour un signe entier (médiane 56 frames)
+const ISO_MIN_FRAMES = 16;
 const CTC_INFER_EVERY = 6; // mode continu (~5 inférences/s à 30 fps)
 const TOP_K = 3;
 const RECORD_LIMIT_ISOLATED = 120; // ~4 s
@@ -303,25 +306,33 @@ export default function App() {
 
           if (currentMode === "isolated" && metaIso && classifierRef.current) {
             const features = frameToFeatures(frame, metaIso.use_face);
-            pushFeature(bufferRef.current, features, metaIso.n_frames);
+            pushFeature(bufferRef.current, features, ISO_WINDOW);
             frameCountRef.current += 1;
 
             if (
-              bufferRef.current.length === metaIso.n_frames &&
+              bufferRef.current.length >= ISO_MIN_FRAMES &&
               !busyRef.current &&
               frameCountRef.current % INFER_EVERY === 0
             ) {
-              busyRef.current = true;
-              const flat = flattenFrames(bufferRef.current, metaIso.input_dim);
-              classifierRef.current
-                .predict(flat)
-                .then((preds) => {
-                  if (modeRef.current === "isolated") setPredictions(preds.slice(0, TOP_K));
-                })
-                .catch((err) => console.error("Inférence", err))
-                .finally(() => {
-                  busyRef.current = false;
-                });
+              if (!hasHand(bufferRef.current)) {
+                setPredictions((prev) => (prev.length > 0 ? [] : prev));
+              } else {
+                busyRef.current = true;
+                const flat = prepareWindow(
+                  bufferRef.current,
+                  metaIso.n_frames,
+                  metaIso.harmonized ?? false,
+                );
+                classifierRef.current
+                  .predict(flat)
+                  .then((preds) => {
+                    if (modeRef.current === "isolated") setPredictions(preds.slice(0, TOP_K));
+                  })
+                  .catch((err) => console.error("Inférence", err))
+                  .finally(() => {
+                    busyRef.current = false;
+                  });
+              }
             }
           } else if (currentMode === "continuous" && metaCtc && ctcModelRef.current) {
             const features = frameToFeatures(frame, metaCtc.use_face);

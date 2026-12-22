@@ -26,6 +26,8 @@ export interface ModelMeta {
   input_dim: number;
   use_face: boolean;
   feature_layout: string;
+  /** Le modèle attend des landmarks alignés (voir `lib/preprocess.ts`). */
+  harmonized?: boolean;
 }
 
 /** Frame exportée par l'onglet Collecte (clés snake_case = format Python). */

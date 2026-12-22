@@ -172,8 +172,8 @@ vidéo de validation par classe, généralement d'un signeur/source différent) 
 | Décodage streaming simulé (confirmations ×3, 30 phrases longues) | **30/30 exactes** | buffer croissant + frames de repos |
 
 > Le modèle continu (CTC) reste entraîné sur des phrases synthétiques faute de corpus
-> continu LSF ouvert ; le modèle isolé de la démo web, lui, est entraîné sur les vidéos
-> réelles ci-dessus.
+> continu LSF ouvert ; le modèle isolé de la démo web, lui, est pré-entraîné sur LSFB puis
+> affiné sur les vidéos réelles ci-dessus (voir « Pré-entraînement LSFB »).
 
 ## Compléter le dataset réel (Wikimedia Commons)
 
@@ -245,8 +245,8 @@ Résultats (seed 42, une seule exécution, meilleure époque choisie sur la vali
   Wikimedia (85 gloses communes). Tel quel : top-1 0.033 / top-5 0.111. En mettant à 0 les
   jambes des clips : 0.078 / 0.248. En interpolant aussi les mains non détectées :
   0.118 / 0.288. L'écart vient donc en partie du format des landmarks, pas seulement des langues.
-- **Les modèles de la démo web n'ont pas été remplacés** : aucune métrique comparable n'est
-  meilleure, et la démo passerait sous licence non commerciale.
+- Ces deux modèles LSFB ne sont pas utilisés dans la démo web ; voir ci-dessous pour le modèle
+  affiné sur la LSF.
 
 ### Pré-entraînement LSFB → signes LSF réels
 
@@ -277,8 +277,13 @@ découpages et hyperparamètres partout :
   Le découpage n'est pas fait par signeur, donc un signeur inconnu fera sans doute moins bien.
 - Modèle candidat (graine 42) : top-1 0.472 / top-5 0.694, contre 0.278 / 0.667 sans
   pré-entraînement sur le même découpage. Il hérite de la licence **CC BY-NC-SA 4.0**.
-- Il n'est pas encore dans la démo web, qui doit d'abord appliquer le même alignement
-  (`harmonize_features`, signalé par `"harmonized": true` dans le fichier de labels).
+- **C'est le modèle isolé de la démo web** (copier `sign_lsf_finetuned.onnx` et
+  `sign_lsf_labels.json` vers `web/public/models/sign_classifier.onnx` et `labels.json`).
+  La démo n'est donc **plus utilisable commercialement**, et sa diffusion doit créditer LSFB
+  (`docs/CREDITS_LSFB_NC.md`) et Wikimedia. Le code reste sous licence MIT.
+- La démo applique maintenant les mêmes étapes qu'à l'entraînement (recadrage, alignement,
+  ré-échantillonnage) sur 64 frames. Simulation sur les 36 clips de validation : top-1 0.472,
+  contre 0.278 avec l'ancienne fenêtre de 32 frames brutes.
 
 ## Démo web
 
@@ -392,7 +397,8 @@ Chaque échantillon `.npz` contient :
 - **Modèle** : les séquences de longueur variable sont ré-échantillonnées à `n_frames` (32)
   puis passées à un Transformer (2 blocs, 128 dims, 4 têtes) avec pooling temporel.
 - La normalisation et les features sont **réimplémentées à l'identique en TypeScript**
-  (`web/src/lib/features.ts`) et vérifiées par un test de parité Python/JS.
+  (`web/src/lib/features.ts`, `preprocess.ts`) et vérifiées par `tests/test_web_parity.py`
+  (Node.js ≥ 22.6 ; ignoré sinon).
 
 ## Structure du dépôt
 
@@ -427,7 +433,7 @@ lsf-recognition/
 │   ├── export.py               # export ONNX isolé + CTC + labels.json + vérification
 │   ├── predict.py              # inférence locale (isolé + continu)
 │   └── cli.py                  # commandes `lsf` (extract, vocab, import, synthetic*, train*, export*, predict*)
-├── tests/                      # 35 tests (normalisation, features, modèle, smoke train/export, CTC, collecte)
+├── tests/                      # 40 tests (normalisation, features, modèle, smoke train/export, CTC, collecte)
 └── web/                        # démo React + TypeScript + Vite
     ├── public/vocabulary.json  # glosses + traductions pour l'autocomplétion (Collecte)
     ├── src/App.tsx             # caméra, buffers, inférence, collecte, UI (modes isolé / phrases / collecte)

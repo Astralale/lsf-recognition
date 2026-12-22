@@ -33,7 +33,8 @@ Aucune vidéo n'est téléchargée. À partir des landmarks et annotations fourn
 ## Périmètre
 
 Ces conditions s'appliquent à `data/external/lsfb-cont/`, `data/processed_nc/`,
-`data/continuous_nc/` et, par prudence, aux modèles de `models_nc/`. Ces dossiers ne sont
+`data/continuous_nc/`, `data/pretrain_nc/` et, par prudence, aux modèles de `models_nc/` ainsi
+qu'au modèle isolé de la démo web (`web/public/models/sign_classifier.onnx`), pré-entraîné sur LSFB. Ces dossiers ne sont
 pas versionnés. Ne pas les mélanger à `data/processed/` (Wikimedia, licences libres) :
 le résultat deviendrait non commercial.
 
