@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .features import resample_features, sequence_to_features
+from .features import harmonize_features, resample_features, sequence_to_features
 from .model import load_checkpoint
 from .schema import LandmarkSequence
 
@@ -15,6 +15,8 @@ from .schema import LandmarkSequence
 def predict_features(model, payload: dict, features: np.ndarray, top_k: int = 5):
     """Retourne la liste ``[(gloss, mot_français, probabilité), …]`` triée."""
     n_frames = int(payload["model_config"]["n_frames"])
+    if payload.get("harmonized", False):
+        features = harmonize_features(features)
     x = resample_features(features, n_frames)
     tensor = torch.from_numpy(x).unsqueeze(0)  # (1, T, D)
     model.eval()

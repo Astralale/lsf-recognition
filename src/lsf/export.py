@@ -63,6 +63,9 @@ def export_onnx(
         "use_face": bool(payload.get("use_face", False)),
         "feature_layout": payload.get("feature_layout", "pose+left_hand+right_hand"),
     }
+    if payload.get("harmonized", False):
+        # Prétraitement requis avant l'inférence (lsf.features.harmonize_features).
+        meta["harmonized"] = True
     labels_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     return onnx_path
 

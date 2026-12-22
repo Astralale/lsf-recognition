@@ -240,8 +240,9 @@ def cmd_import_lsfb(args: argparse.Namespace) -> int:
         args.input,
         set(gloss_to_french()),
         isolated_output=args.isolated_output,
-        continuous_output=args.continuous_output,
+        continuous_output=None if args.isolated_only else args.continuous_output,
         min_count=args.min_count,
+        isolated_min_count=args.isolated_min_count,
         max_per_gloss=args.max_per_gloss,
         max_gap_ms=args.max_gap_ms,
     )
@@ -295,6 +296,13 @@ def cmd_train(args: argparse.Namespace) -> int:
         min_samples=args.min_samples,
         min_hand_presence=args.min_hand_presence,
         val_by_signer=args.val_by_signer,
+        harmonize=args.harmonize,
+        init_from=args.init_from,
+        glosses=(
+            tuple(json.loads(Path(args.glosses_from).read_text(encoding="utf-8"))["classes"])
+            if args.glosses_from
+            else None
+        ),
     )
 
     result = train_model(args.input, config, args.output)
@@ -408,6 +416,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_lsfb.add_argument("--max-per-gloss", type=int, default=60, help="Clips isolés max par glose.")
     p_lsfb.add_argument("--max-gap-ms", type=int, default=500, help="Pause maximale entre deux signes.")
+    p_lsfb.add_argument(
+        "--isolated-min-count", type=int, default=None,
+        help="Ajouter aux signes isolés toute glose vue au moins N fois (pré-entraînement).",
+    )
+    p_lsfb.add_argument("--isolated-only", action="store_true", help="Ne pas produire de phrases.")
     p_lsfb.set_defaults(func=cmd_import_lsfb)
 
     # --- synthetic-continuous ---
@@ -511,6 +524,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_tr.add_argument(
         "--val-by-signer", action="store_true",
         help="Valider sur des signeurs absents de l'entraînement (champ signer du manifest).",
+    )
+    p_tr.add_argument(
+        "--harmonize", action="store_true",
+        help="Aligner les landmarks entre corpus (jambes à 0, mains interpolées).",
+    )
+    p_tr.add_argument(
+        "--init-from", default=None, help="Checkpoint isolé pré-entraîné (tête non reprise)."
+    )
+    p_tr.add_argument(
+        "--glosses-from", default=None, help="Limiter aux classes d'un labels.json existant."
     )
     p_tr.set_defaults(func=cmd_train)
 

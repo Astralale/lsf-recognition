@@ -248,6 +248,38 @@ Résultats (seed 42, une seule exécution, meilleure époque choisie sur la vali
 - **Les modèles de la démo web n'ont pas été remplacés** : aucune métrique comparable n'est
   meilleure, et la démo passerait sous licence non commerciale.
 
+### Pré-entraînement LSFB → signes LSF réels
+
+```powershell
+lsf import-lsfb --isolated-only --isolated-output data/pretrain_nc --isolated-min-count 30 --max-per-gloss 40
+lsf train --input data/pretrain_nc --output models_nc/pre353.pt --harmonize --val-by-signer `
+  --epochs 25 --lr 2e-3 --batch-size 32 --d-model 64 --dropout 0.2 --noise-std 0.02 --label-smoothing 0.1
+lsf train --input data/processed --output models_nc/sign_lsf_finetuned.pt --harmonize `
+  --init-from models_nc/pre353.pt --glosses-from web/public/models/labels.json `
+  --onnx models_nc/sign_lsf_finetuned.onnx --labels models_nc/sign_lsf_labels.json `
+  --epochs 70 --batch-size 8 --d-model 64 --dropout 0.2 --noise-std 0.02 `
+  --label-smoothing 0.1 --min-samples 2 --min-hand-presence 0.15 --seed 42
+python scripts/compare_pretraining.py brut aligne pre353=models_nc/pre353.pt
+```
+
+36 signes LSF (Wikimedia, 71 train / 36 val), moyenne ± écart-type sur 10 graines, mêmes
+découpages et hyperparamètres partout :
+
+| Condition | top-1 (meilleure époque) | top-5 (meilleure époque) | top-1 (dernière époque) |
+|---|---|---|---|
+| Référence | 0.247 ± 0.044 | 0.564 ± 0.085 | 0.189 ± 0.039 |
+| Landmarks alignés (`--harmonize`) | 0.289 ± 0.054 | 0.606 ± 0.062 | 0.228 ± 0.043 |
+| + pré-entraînement LSFB, 97 gloses | 0.433 ± 0.070 | **0.728 ± 0.043** | 0.350 ± 0.065 |
+| + pré-entraînement LSFB, 353 gloses | **0.461 ± 0.045** | 0.692 ± 0.036 | **0.403 ± 0.062** |
+
+- Les deux pré-entraînements battent la référence sur les 10 graines (dernière époque).
+- La colonne « meilleure époque » choisit l'époque sur la validation : elle est optimiste.
+  Le découpage n'est pas fait par signeur, donc un signeur inconnu fera sans doute moins bien.
+- Modèle candidat (graine 42) : top-1 0.472 / top-5 0.694, contre 0.278 / 0.667 sans
+  pré-entraînement sur le même découpage. Il hérite de la licence **CC BY-NC-SA 4.0**.
+- Il n'est pas encore dans la démo web, qui doit d'abord appliquer le même alignement
+  (`harmonize_features`, signalé par `"harmonized": true` dans le fichier de labels).
+
 ## Démo web
 
 Voir `web/README.md`. En résumé, depuis la racine :
@@ -395,7 +427,7 @@ lsf-recognition/
 │   ├── export.py               # export ONNX isolé + CTC + labels.json + vérification
 │   ├── predict.py              # inférence locale (isolé + continu)
 │   └── cli.py                  # commandes `lsf` (extract, vocab, import, synthetic*, train*, export*, predict*)
-├── tests/                      # 33 tests (normalisation, features, modèle, smoke train/export, CTC, collecte)
+├── tests/                      # 35 tests (normalisation, features, modèle, smoke train/export, CTC, collecte)
 └── web/                        # démo React + TypeScript + Vite
     ├── public/vocabulary.json  # glosses + traductions pour l'autocomplétion (Collecte)
     ├── src/App.tsx             # caméra, buffers, inférence, collecte, UI (modes isolé / phrases / collecte)

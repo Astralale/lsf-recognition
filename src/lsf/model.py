@@ -150,6 +150,22 @@ def save_checkpoint(
     return path
 
 
+def init_from_checkpoint(model: SignClassifier, path: str | Path) -> list[str]:
+    """Initialise tout le modèle sauf la tête de classification (pré-entraînement).
+
+    Returns:
+        Noms des paramètres copiés.
+    """
+    payload = torch.load(path, map_location="cpu", weights_only=False)
+    source = {k: v for k, v in payload["state_dict"].items() if not k.startswith("head.")}
+    target = model.state_dict()
+    bad = [k for k, v in source.items() if k not in target or target[k].shape != v.shape]
+    if bad or len(source) != sum(not k.startswith("head.") for k in target):
+        raise ValueError(f"Architecture incompatible avec {path} : {bad or 'couches manquantes'}")
+    model.load_state_dict({**target, **source})
+    return sorted(source)
+
+
 def load_checkpoint(path: str | Path) -> tuple[SignClassifier, dict]:
     """Charge un checkpoint sauvegardé par :func:`save_checkpoint`."""
     payload = torch.load(path, map_location="cpu", weights_only=False)

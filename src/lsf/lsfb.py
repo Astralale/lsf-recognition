@@ -185,9 +185,10 @@ def convert_lsfb(
     input_dir: str | Path,
     vocabulary: set[str],
     isolated_output: str | Path = "data/processed_nc",
-    continuous_output: str | Path = "data/continuous_nc",
+    continuous_output: str | Path | None = "data/continuous_nc",
     *,
     min_count: int = 50,
+    isolated_min_count: int | None = None,
     max_per_gloss: int = 60,
     min_signs: int = 2,
     max_signs: int = 4,
@@ -202,11 +203,16 @@ def convert_lsfb(
 
     Args:
         vocabulary: gloses retenues pour les signes isolés (égalité stricte).
+        continuous_output: ``None`` pour ne produire que les signes isolés.
+        isolated_min_count: ajoute aux signes isolés toute glose vue au moins N fois
+            (pré-entraînement).
         min_count: occurrences minimales d'une glose pour figurer dans les phrases.
         stride: sous-échantillonnage temporel (2 : 50 → 25 i/s, proche de la webcam).
     """
     input_dir = Path(input_dir)
-    isolated_output, continuous_output = Path(isolated_output), Path(continuous_output)
+    isolated_output = Path(isolated_output)
+    if continuous_output is not None:
+        continuous_output = Path(continuous_output)
     files = sorted(input_dir.rglob(f"*{ANNOTATION_SUFFIX}"))
     if not files:
         raise FileNotFoundError(f"Aucune annotation LSFB dans {input_dir}")
@@ -220,6 +226,8 @@ def convert_lsfb(
         records.append((base, signer, segments))
         counts.update(s.gloss for s in segments if s.gloss)
     allowed = {g for g, n in counts.items() if n >= min_count}
+    if isolated_min_count is not None:
+        vocabulary = vocabulary | {g for g, n in counts.items() if n >= isolated_min_count}
 
     isolated: list[dict] = []
     phrases: list[dict] = []
@@ -230,6 +238,8 @@ def convert_lsfb(
                 isolated.append(
                     {"rec": rec, "signer": signer, "gloss": seg.gloss, "first": i, "last": i}
                 )
+        if continuous_output is None:
+            continue
         for idx in find_phrases(segments, allowed, min_signs, max_signs, max_gap_ms):
             phrases.append(
                 {
@@ -291,7 +301,8 @@ def convert_lsfb(
                 }
 
     _write_manifest(isolated_output / "manifest.jsonl", iso_rows)
-    _write_manifest(continuous_output / "manifest.jsonl", cont_rows)
+    if continuous_output is not None:
+        _write_manifest(continuous_output / "manifest.jsonl", cont_rows)
     return {
         "recordings": len(records),
         "signers": len({signer for _, signer, _ in records}),

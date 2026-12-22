@@ -12,8 +12,8 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
 from .dataset import Sample, filter_min_samples, load_samples, split_by_signer, split_samples
-from .features import feature_layout, resample_features
-from .model import SignClassifier, save_checkpoint
+from .features import feature_layout, harmonize_features, resample_features
+from .model import SignClassifier, init_from_checkpoint, save_checkpoint
 from .vocabulary import gloss_to_french
 
 
@@ -38,6 +38,9 @@ class TrainConfig:
     min_samples: int = 1
     min_hand_presence: float = 0.0
     val_by_signer: bool = False
+    harmonize: bool = False
+    init_from: str | None = None
+    glosses: tuple[str, ...] | None = None
 
 
 class SignDataset(Dataset):
@@ -121,7 +124,14 @@ def train_model(
         trim=config.trim,
         min_hand_presence=config.min_hand_presence,
     )
+    if config.glosses is not None:
+        samples = [s for s in samples if s.gloss in set(config.glosses)]
     samples = filter_min_samples(samples, config.min_samples)
+    if config.harmonize:
+        if config.use_face:
+            raise ValueError("harmonize et use_face sont incompatibles.")
+        for sample in samples:
+            sample.features = harmonize_features(sample.features)
     if not samples:
         raise ValueError("Aucun échantillon dans le manifest.")
 
@@ -173,6 +183,8 @@ def train_model(
         dim_feedforward=config.dim_feedforward,
         dropout=config.dropout,
     )
+    if config.init_from:
+        init_from_checkpoint(model, config.init_from)
     optimizer = torch.optim.AdamW(
         model.parameters(), lr=config.lr, weight_decay=config.weight_decay
     )
@@ -242,6 +254,7 @@ def train_model(
         feature_layout=feature_layout(config.use_face),
         extra={
             "train_config": asdict(config),
+            "harmonized": config.harmonize,
             "history": history,
             "best_val_acc": best_val_acc if val_loader is not None else None,
             "final_val_acc": final_val_acc,

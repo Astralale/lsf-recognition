@@ -91,6 +91,32 @@ def trim_to_active(
     return features[start:end]
 
 
+def harmonize_features(features: np.ndarray) -> np.ndarray:
+    """Aligne des features de provenances différentes (sans visage).
+
+    - points de pose 23 à 32 (hanches, jambes) mis à 0 : absents de certains
+      corpus et sans information pour les signes ;
+    - main détectée au moins une fois : frames manquantes interpolées (valeur la
+      plus proche aux bords) et indicateur de présence à 1. Une main jamais
+      détectée reste absente.
+
+    À appliquer après :func:`trim_to_active`, qui utilise la présence des mains.
+    """
+    out = np.array(features, dtype=np.float32)
+    out[:, 23 * 3 : POSE_COUNT * 3] = 0.0
+    frames = np.arange(len(out))
+    start = POSE_COUNT * 3 + 1
+    for _ in range(2):
+        flag = start + HAND_COUNT * 3
+        seen = np.where(out[:, flag] > 0.5)[0]
+        if 0 < len(seen) < len(out):
+            for j in range(start, flag):
+                out[:, j] = np.interp(frames, seen, out[seen, j])
+            out[:, flag] = 1.0
+        start = flag + 1
+    return out
+
+
 def resample_features(features: np.ndarray, n_frames: int) -> np.ndarray:
     """Ré-échantillonne une séquence ``(T, D)`` à ``n_frames`` frames (linéaire)."""
     features = np.asarray(features, dtype=np.float32)
