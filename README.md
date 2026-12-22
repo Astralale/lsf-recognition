@@ -201,9 +201,52 @@ lsf train --input data/processed ... --min-samples 2 --min-hand-presence 0.15
   `--min-hand-presence 0.15` écarte les clips où les mains sont trop peu détectées.
 - Wikimedia limite fortement le débit des clients anonymes (HTTP 429) : pour fournir un
   contact, définir la variable d'environnement `LSF_USER_AGENT`.
-- Aucun corpus continu LSF sous licence libre (sans clause NC) n'a été trouvé
-  (Dicta-Sign-LSF-v2, Mediapi-RGB, Rosetta-LSF, LSFB : CC BY-NC*) : les phrases continues
-  réelles passent par l'onglet **Collecte** de la démo web.
+- Aucun corpus continu LSF sous licence libre (sans clause NC) n'a été trouvé. Sur Ortolang,
+  Dicta-Sign-LSF-v2, Rosetta-LSF, Mediapi-SKEL et Mediapi-RGB sont de plus **réservés aux
+  membres de l'enseignement supérieur et de la recherche (ESR)**. Pour de vraies phrases LSF,
+  il reste l'onglet **Collecte** ; à défaut, voir la section LSFB ci-dessous.
+
+## Données continues LSFB (Belgique, non commercial)
+
+[LSFB-CONT](https://huggingface.co/datasets/ppoitier/lsfb-cont) (Université de Namur,
+**CC BY-NC-SA 4.0**) est en accès libre et fournit landmarks MediaPipe et gloses alignées.
+C'est la langue des signes **de Belgique francophone**, proche de la LSF mais distincte.
+Attribution et périmètre : `docs/CREDITS_LSFB_NC.md`.
+
+```powershell
+python scripts/fetch_lsfb.py --shards 1 2 3   # ~3,5 Go transférés, 1,4 Go sur disque
+lsf import-lsfb                               # -> data/processed_nc et data/continuous_nc
+lsf train-ctc --input data/continuous_nc --output models_nc/ctc_lsfb.pt `
+  --onnx models_nc/ctc_lsfb.onnx --labels models_nc/ctc_labels.json `
+  --epochs 40 --batch-size 32 --lr 1e-3 --dropout 0.2 --noise-std 0.02 --val-by-signer
+lsf train --input data/processed_nc --output models_nc/sign_lsfb.pt `
+  --onnx models_nc/sign_lsfb.onnx --labels models_nc/sign_labels.json `
+  --epochs 40 --batch-size 32 --dropout 0.2 --noise-std 0.02 --label-smoothing 0.1 --val-by-signer
+```
+
+- **Continu** : 6 338 phrases de 2 à 4 signes, 179 gloses (≥ 50 occurrences), 37 signeurs.
+  Une phrase est coupée par tout signe hors sélection, pointage, chevauchement ou pause > 0,5 s.
+- **Isolé** : 3 084 clips, 97 gloses présentes à l'identique dans le vocabulaire (60 max par
+  glose). Les variantes numérotées (`ALLER.1`, `PAPA.8`) ne sont ni fusionnées ni renommées.
+- `--val-by-signer` valide sur des signeurs absents de l'entraînement.
+- Les dossiers `*_nc` et `data/external/` ne sont pas versionnés et restent séparés des
+  données Wikimedia, dont la licence permet d'autres usages.
+
+Résultats (seed 42, une seule exécution, meilleure époque choisie sur la validation) :
+
+| Modèle LSFB | Validation (9 signeurs jamais vus) | Référence |
+|---|---|---|
+| Isolé, 97 gloses (2 378 train / 706 val) | **top-1 0.445**, **top-5 0.715** | hasard 0.010 / 0.052 |
+| Continu CTC, 179 gloses (5 019 train / 1 319 val) | **GER 0.791**, phrases exactes 0.031 | toujours `AUSSI` : GER 0.948 |
+
+- Le modèle continu n'est **pas utilisable** en l'état : il apprend l'entraînement mais
+  généralise mal.
+- Transfert vers la LSF : modèle isolé LSFB appliqué sans ré-entraînement à 153 clips
+  Wikimedia (85 gloses communes). Tel quel : top-1 0.033 / top-5 0.111. En mettant à 0 les
+  jambes des clips : 0.078 / 0.248. En interpolant aussi les mains non détectées :
+  0.118 / 0.288. L'écart vient donc en partie du format des landmarks, pas seulement des langues.
+- **Les modèles de la démo web n'ont pas été remplacés** : aucune métrique comparable n'est
+  meilleure, et la démo passerait sous licence non commerciale.
 
 ## Démo web
 
@@ -328,6 +371,7 @@ lsf-recognition/
 │   ├── real_labels.yaml        # traductions des signes réels hors vocabulaire
 │   └── real_sources.json       # sélection curatée des vidéos Wikimedia Commons
 ├── docs/CREDITS_LSF_WIKIMEDIA.md  # attribution des vidéos réelles (auteurs, licences)
+├── docs/CREDITS_LSFB_NC.md     # attribution LSFB-CONT (CC BY-NC-SA)
 ├── data/                       # vidéos / landmarks / synthétique — non versionnés
 ├── models/                     # modèles téléchargés / entraînés — non versionnés
 ├── scripts/
@@ -346,11 +390,12 @@ lsf-recognition/
 │   ├── ctc_data.py             # chargement / split des phrases continues
 │   ├── ctc_model.py            # ContinuousSignClassifier + décodage glouton + checkpoint
 │   ├── ctc_train.py            # entraînement CTC, évaluation (phrase acc, gloss error rate)
+│   ├── lsfb.py                 # conversion LSFB-CONT (NC) → datasets isolé / continu
 │   ├── collect.py              # import des clips JSON collectés → datasets + manifests
 │   ├── export.py               # export ONNX isolé + CTC + labels.json + vérification
 │   ├── predict.py              # inférence locale (isolé + continu)
 │   └── cli.py                  # commandes `lsf` (extract, vocab, import, synthetic*, train*, export*, predict*)
-├── tests/                      # 25 tests (normalisation, features, modèle, smoke train/export, CTC, collecte)
+├── tests/                      # 33 tests (normalisation, features, modèle, smoke train/export, CTC, collecte)
 └── web/                        # démo React + TypeScript + Vite
     ├── public/vocabulary.json  # glosses + traductions pour l'autocomplétion (Collecte)
     ├── src/App.tsx             # caméra, buffers, inférence, collecte, UI (modes isolé / phrases / collecte)
